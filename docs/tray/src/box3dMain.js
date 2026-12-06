@@ -9,6 +9,7 @@ import * as THREE from '../vendor/three.module.js';
 import {
   BOX3D, DEFAULTS, COLOURS, colourOf, cleanBox, buildBox3D, maxInner, lidDepthFor, stemOf,
   KINDS, ALMARI, buildAlmari3D, almariStem, JENGKAL, PRESETS, presetPatch, presetOf,
+  almariMaxDepth, plateMesh, plateLabel,
 } from './geom/box3d.js';
 import { trianglesToStl } from './geom/tray3d.js';
 import { Box3DView } from './box3dView.js';
@@ -110,19 +111,28 @@ function refresh() {
   renderPanel();
   const { plan } = built;
   // Muat sekali atas satu katil, sebelah-menyebelah? Kalau tidak, satu bahagian satu plate.
-  const [first, second] = almari() ? [plan.carcass, plan.drawer] : [plan.box, plan.lid];
-  const together = !second || (first.length + 12 + second.length <= BOX3D.bed
-    && Math.max(first.width, second.width) <= BOX3D.bed);
-  const what = almari() ? 'rumah almari terlentang dan satu laci' : 'kotak dan penutup';
-  els.hint.textContent = state.pose === 'katil'
-    ? `Atas katil A1 ${BOX3D.bed} x ${BOX3D.bed} mm: ${together
-      ? `${what} seperti dicetak, bukaan ke atas`
-      : `tak muat sekali, cetak ${what} berasingan (satu bahagian satu plate)`}`
-    : almari()
-      ? `Almari ${mm3(plan.closed)} · ${plan.drawers} laci, ruang ${r1(plan.bay.width)} x ${r1(plan.bay.height)} mm setiap satu · seret untuk pusing`
-      : `Kotak siap ${mm3(plan.closed)} · ruang dalam ${mm3(plan.inner)} · seret untuk pusing`;
+  const together = !plan.lid || (plan.box.length + 12 + plan.lid.length <= BOX3D.bed
+    && Math.max(plan.box.width, plan.lid.width) <= BOX3D.bed);
+  els.hint.textContent = state.pose === 'katil' && almari()
+    ? platesText(built.plates, 'Atas katil A1')
+    : state.pose === 'katil'
+      ? `Atas katil A1 ${BOX3D.bed} x ${BOX3D.bed} mm: ${together
+        ? 'kotak dan penutup seperti dicetak, bukaan ke atas'
+        : 'tak muat sekali, cetak kotak dan penutup berasingan (satu bahagian satu plate)'}`
+      : almari()
+        ? `Almari ${mm3(plan.closed)} · ${plan.drawers} laci, ruang ${r1(plan.bay.width)} x ${r1(plan.bay.height)} mm setiap satu · seret untuk pusing`
+        : `Kotak siap ${mm3(plan.closed)} · ruang dalam ${mm3(plan.inner)} · seret untuk pusing`;
   els.hint.classList.add('show');
   persist();
+}
+
+/** "Rumah dan 3 laci muat SATU plate" atau senarai plate, untuk pandangan atas katil. */
+function platesText(plates, lead) {
+  const n = built.plan.drawers;
+  return plates.length === 1
+    ? `${lead} ${BOX3D.bed} x ${BOX3D.bed} mm: rumah dan ${n} laci muat SATU plate, seperti dalam STL "semua"`
+    : `${lead}: tak muat satu katil, jadi ${plates.length} plate - `
+      + plates.map((pl, k) => `plate ${k + 1} ${plateLabel(pl)}`).join(', ');
 }
 
 function set(patch) {
@@ -283,13 +293,13 @@ function almariGroups() {
       presetRow(),
       numField('Lebar', plan.closed.length, { min: ALMARI.min, max: BOX3D.bed, onSet: (v) => set({ length: v }) }),
       numField('Tinggi', plan.closed.height, { min: ALMARI.min, max: BOX3D.bed, onSet: (v) => set({ height: v }) }),
-      numField('Dalam', plan.closed.width, { min: ALMARI.min, max: BOX3D.bed, onSet: (v) => set({ width: v }) }),
+      numField('Dalam', plan.closed.width, { min: ALMARI.min, max: almariMaxDepth(), onSet: (v) => set({ width: v }) }),
       plan.clamped.length
         ? h('p', { class: 'warn', text: `Dihadkan: ${plan.clamped.map((k) => NAMES[k]).join(', ')}`
           + `${plan.clamped.includes('drawers') ? ` (setiap laci perlu sekurang-kurangnya ${ALMARI.bayMin} mm tinggi)` : ''}.` })
         : null,
-      h('p', { class: 'hint', text: `Paling besar ${BOX3D.bed} x ${BOX3D.bed} x ${BOX3D.bed} mm, saiz katil Bambu Lab A1. `
-        + `Paling kecil ${ALMARI.min} mm.` })),
+      h('p', { class: 'hint', text: `Paling besar: lebar dan tinggi ${BOX3D.bed} mm, saiz katil Bambu Lab A1; dalam `
+        + `${almariMaxDepth()} mm, supaya laci dan siripnya muat katil. Paling kecil ${ALMARI.min} mm.` })),
     group('Laci',
       numField('Bilangan laci', plan.drawers, {
         min: 1, max: ALMARI.drawersMax, step: 1, unit: 'laci', onSet: (v) => set({ drawers: Math.round(v) }),
@@ -357,6 +367,23 @@ async function branded(file) {
   }
 }
 
+/** Almari: satu STL (satu plate) atau ZIP satu STL setiap plate. */
+async function downloadPlates(plates) {
+  const stem = almariStem(built.plan);
+  const file = (pl, name) => ({
+    name,
+    data: new Uint8Array(trianglesToStl(plateMesh(built, pl), `SifuLaser Box 3D ${plateLabel(pl)}`)),
+  });
+  if (plates.length === 1) {
+    const f = file(plates[0], `${stem}-semua.stl`);
+    saveBlob(f.name, f.data, 'model/stl');
+    return;
+  }
+  const files = [];
+  for (const [k, pl] of plates.entries()) files.push(await branded(file(pl, `${stem}-plate-${k + 1}.stl`)));
+  saveBlob(`${stem}-semua.zip`, makeZip(files), 'application/zip');
+}
+
 function openExport() {
   const { plan } = built;
   const parts = almari()
@@ -381,13 +408,27 @@ function openExport() {
         saveAfterExport(savedLine);
       },
     }, 'STL'));
+  // Almari: semua bahagian - rumah dan SETIAP laci - tersusun atas katil A1, satu STL setiap
+  // plate (bos, 6 Dis 2026). Ini butang utama; STL satu-satu kekal di bawahnya.
+  const plates = almari() ? built.plates : null;
+  const allBox = plates ? h('div', {
+    style: 'border:1px solid var(--accent);background:var(--accent-soft);border-radius:8px;padding:10px 12px',
+  }, h('b', { text: plates.length === 1 ? 'Semua dalam satu STL' : `Semua, ${plates.length} plate` }),
+  h('p', { class: 'hint', style: 'margin:2px 0 0', text: plates.length === 1
+    ? `Rumah dan ${plan.drawers} laci sudah tersusun atas satu katil A1 (${r1(plates[0].w)} x ${r1(plates[0].d)} mm). `
+      + 'Buka terus dalam Bambu Studio dan cetak - tiada fail berganda.'
+    : `Tak muat satu katil A1 ${BOX3D.bed} x ${BOX3D.bed}, jadi dipecahkan: `
+      + `${plates.map((pl, k) => `plate ${k + 1} ${plateLabel(pl)}`).join('; ')}. Satu STL setiap plate, dalam satu ZIP.` }))
+    : null;
   dlg.replaceChildren(h('div', { class: 'dlg-body' },
     h('h2', { text: 'Download STL' }),
+    allBox,
+    plates ? h('p', { class: 'muted', style: 'margin:4px 0 -4px', text: 'Atau satu-satu:' }) : null,
     parts.map(([which, title, text]) => fileRow(title, text, () => stl(which))),
     h('p', { class: 'muted', text: almari()
       ? `Dinding ${BOX3D.wallT} mm satu garisan, belakang dan lantai ${BOX3D.floorT} mm. Dalam Bambu Studio: Wall generator `
         + 'Arachne dan Wall loops 1 (bukan Spiral vase: rumah ada para, dan laci ada sirip). Tiada sokongan diperlukan. '
-        + `Cetak laci ${plan.drawers} kali.`
+        + `Kalau download satu-satu, cetak laci ${plan.drawers} kali.`
       : `Dinding ${BOX3D.wallT} mm satu garisan, lantai ${BOX3D.floorT} mm. Dalam Bambu Studio: `
         + 'paling laju dengan "Spiral vase" (Others > Spiral vase), satu bahagian satu plate. Atau cetak biasa dengan '
         + 'Wall generator: Arachne dan Wall loops 1. Tiada sokongan diperlukan.' }),
@@ -398,12 +439,18 @@ function openExport() {
         type: 'button',
         class: 'primary',
         onclick: async () => {
-          const files = [];
-          for (const [which] of parts) files.push(await branded(stl(which)));
-          saveBlob(`${almari() ? almariStem(plan) : stemOf(plan)}.zip`, makeZip(files), 'application/zip');
+          if (plates) {
+            await downloadPlates(plates);
+          } else {
+            const files = [];
+            for (const [which] of parts) files.push(await branded(stl(which)));
+            saveBlob(`${stemOf(plan)}.zip`, makeZip(files), 'application/zip');
+          }
           saveAfterExport(savedLine);
         },
-      }, parts.length > 1 ? 'Download kedua-dua (ZIP)' : 'Download (ZIP)'))));
+      }, plates
+        ? plates.length === 1 ? 'Download semua (1 STL)' : `Download semua (${plates.length} plate, ZIP)`
+        : parts.length > 1 ? 'Download kedua-dua (ZIP)' : 'Download (ZIP)'))));
   dlg.showModal();
   saveAfterExport(savedLine);
 }
@@ -492,7 +539,10 @@ $('#helpBtn').addEventListener('click', () => {
     + `½, 1 dan 2 jengkal. Atau taip saiz sendiri.`];
   const steps = almari() ? [
     size,
-    ['Download STL', `Butang Export: STL rumah almari dan STL laci (cetak ${built.plan.drawers} kali), atau kedua-dua dalam ZIP.`],
+    ['Download STL', 'Butang Export, "Download semua": rumah dan semua laci sudah tersusun atas katil A1 dalam satu STL '
+      + `(satu STL setiap plate kalau tak muat). Atau STL rumah dan laci satu-satu (cetak laci ${built.plan.drawers} kali).`],
+    ['Buka dalam Bambu Studio', 'STL "semua" dibuka sebagai satu objek yang sudah tersusun. Nak alih satu bahagian? '
+      + 'Klik kanan > Split > To objects.'],
     ['Cetak rumah', 'Terlentang seperti dalam STL: belakang di katil, bukaan depan ke atas. Para antara laci jadi dinding, jadi tiada sokongan.'],
     ['Cetak laci', 'Bukaan ke atas, sirip pemegang di depan. Wall generator Arachne, Wall loops 1. Bukan Spiral vase.'],
     ['Pasang', `Dirikan rumah, masukkan laci dengan sirip di depan. Longgar ${ALMARI.clear} mm setiap sisi.`],

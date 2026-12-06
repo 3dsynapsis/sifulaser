@@ -189,8 +189,16 @@ Bambu Lab A1.
     laci, jasad sendiri yang masuk 0.2 mm ke dinding depan (slicer mencantumkannya).
   - Laci dikurangkan kalau ruang setiap satu jadi kurang 15 mm. Export: STL rumah,
     STL laci (cetak N kali), atau ZIP; tiada Spiral vase untuk almari.
-  - Pandangan 3D: laci masuk, laci ditarik, rumah terlentang + satu laci atas katil A1.
+  - Pandangan 3D: laci masuk, laci ditarik, dan atas katil A1 (sama dengan STL "semua").
     Mesh disalin sebelum diputar/dianjak: mesh asal ialah yang ditulis ke STL.
+  - **Download semua** (bos, 6 Dis 2026: "export semua terus ... ke dalam satu STL file ...
+    kalau tak muat kena pecahkan"): rumah dan SETIAP laci disusun atas katil A1 256 x 256
+    (`packPlates`: rak demi rak, muat pertama, boleh pusing 90 darjah, jarak 5 mm). Muat
+    satu plate: satu STL `-semua.stl`. Tak muat: ZIP satu STL setiap plate. `plateMesh`
+    yang sama dilukis dalam pandangan atas katil. Sederhana dan Kecil muat satu plate;
+    Besar 3 plate (rumah; laci 1-2; laci 3-4).
+  - Dalam almari paling besar 251 mm (`almariMaxDepth`): pada 256, laci + sirip 6 mm jadi
+    260.7 mm dan tak muat katil.
 - **Saiz cepat** (bos, 6 Dis 2026): butang Kecil / Sederhana / Besar = ½ / 1 / 2
   jengkal tangan budak, supaya budak mudah faham. 1 jengkal budak = 10 cm (diukur bos).
   Jengkal ialah ukuran luar: kotak 5 x 3.5 x 2.5, 10 x 7 x 5, 20 x 14 x 10 cm (ukuran

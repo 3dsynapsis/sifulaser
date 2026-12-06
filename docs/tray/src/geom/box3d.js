@@ -256,6 +256,12 @@ export const stemOf = (plan) => `kotak-${Math.round(plan.inner.length)}x${Math.r
 // overhang, dan dipicit dengan dua jari. Sirip ialah jasad kecil sendiri yang masuk
 // ALMARI.fin.overlap ke dalam dinding depan; slicer mencantumkannya.
 
+/**
+ * Dalam almari paling besar: laci (dalam - belakang - ruang belakang) DAN siripnya mesti muat
+ * katil A1. Pada dalam 256, laci + sirip = 260.7 mm, tak muat; jadi 251.
+ */
+export const almariMaxDepth = () => Math.floor(BOX3D.bed + BOX3D.floorT + ALMARI.backGap - ALMARI.fin.out);
+
 /** Saiz almari laci: rumah, setiap ruang laci, dan laci. Ukuran luar, mm. */
 export function planAlmari(raw = {}) {
   const p = cleanBox(raw);
@@ -267,7 +273,7 @@ export function planAlmari(raw = {}) {
     return c;
   };
   const W = keep(p.length, ALMARI.min, BOX3D.bed, 'length');
-  const D = keep(p.width, ALMARI.min, BOX3D.bed, 'width');
+  const D = keep(p.width, ALMARI.min, almariMaxDepth(), 'width');
   const H = keep(p.height, ALMARI.min, BOX3D.bed, 'height');
   // Laci sebanyak yang muat dengan ruang sekurang-kurangnya ALMARI.bayMin setiap satu.
   const fitN = Math.max(1, Math.floor((H - 2 * t + t) / (ALMARI.bayMin + t)));
@@ -345,7 +351,7 @@ export function buildAlmari3D(raw, THREE) {
   const { thick, out } = ALMARI.fin;
   const finGrams = ((thick * out * plan.drawer.height) / 1000) * 1.24;
   const drawerGrams = drawer.derived.gramsPLA + finGrams;
-  return {
+  const result = {
     kind: 'almari',
     plan,
     carcass,
@@ -353,7 +359,144 @@ export function buildAlmari3D(raw, THREE) {
     drawerGrams,
     grams: carcass.derived.gramsPLA + plan.drawers * drawerGrams,
   };
+  result.plates = almariPlates(result);
+  return result;
 }
 
 /** Nama fail almari: almari-120x100x120-3laci (ukuran luar). */
 export const almariStem = (plan) => `almari-${Math.round(plan.closed.length)}x${Math.round(plan.closed.width)}x${Math.round(plan.closed.height)}-${plan.drawers}laci`;
+
+// ---- semua atas katil A1, satu STL setiap plate (bos, 6 Dis 2026) ---------------------------
+//
+// "apabila kita ada export tu, dia ada satu pilihan, dia export semua terus ... ke dalam satu
+// STL file ... Kalau tak muat kena pecahkan juga". Rumah dan SETIAP laci disusun atas plate
+// A1 256 x 256 seperti dicetak, PLATE.gap antara satu sama lain. Satu STL setiap plate:
+// Bambu Studio membukanya sebagai satu objek yang sudah tersusun, tiada fail berganda.
+// Bahagian boleh dipusing 90 darjah atas katil (pusing pada paksi z: masih dicetak sama).
+
+export const PLATE = { gap: 5 };
+
+/** Sempadan xy satu mesh. */
+export function xyBounds(mesh) {
+  let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+  for (let i = 0; i < mesh.length; i += 3) {
+    if (mesh[i] < x0) x0 = mesh[i];
+    if (mesh[i] > x1) x1 = mesh[i];
+    if (mesh[i + 1] < y0) y0 = mesh[i + 1];
+    if (mesh[i + 1] > y1) y1 = mesh[i + 1];
+  }
+  return { x0, y0, x1, y1, w: x1 - x0, d: y1 - y0 };
+}
+
+/**
+ * Susun tapak segi empat atas plate bed x bed: rak demi rak, muat pertama, boleh pusing 90.
+ * @param sizes  [{ w, d }]
+ * @returns      [{ plate, x, y, rot (0 | 1), w, d }] ikut susunan sizes; rot 1 = dipusing 90
+ */
+export function packPlates(sizes, bed = BOX3D.bed, gap = PLATE.gap) {
+  const E = 1e-6;
+  const order = sizes.map((_, i) => i).sort((a, b) => {
+    const A = sizes[a]; const B = sizes[b];
+    return Math.max(B.w, B.d) - Math.max(A.w, A.d) || B.w * B.d - A.w * A.d || a - b;
+  });
+  const plates = [];   // { shelves: [{ y, h, x }], top }
+  const out = [];
+  for (const i of order) {
+    const { w, d } = sizes[i];
+    const opts = [{ rot: 0, w, d }, { rot: 1, w: d, d: w }];
+    const tryPlate = (pl, plate) => {
+      // Rak sedia ada: arah yang muat dengan lebar paling kecil (tinggalkan ruang di sebelah).
+      for (const sh of pl.shelves) {
+        const x = sh.x + gap;
+        const fit = opts.filter((o) => o.d <= sh.h + E && x + o.w <= bed + E).sort((a, b) => a.w - b.w)[0];
+        if (fit) {
+          sh.x = x + fit.w;
+          return { plate, x, y: sh.y, rot: fit.rot, w: fit.w, d: fit.d };
+        }
+      }
+      // Rak baharu: arah yang muat dengan dalam paling kecil (tinggalkan ruang di atas).
+      const y = pl.shelves.length ? pl.top + gap : 0;
+      const fit = opts.filter((o) => o.w <= bed + E && y + o.d <= bed + E).sort((a, b) => a.d - b.d)[0];
+      if (!fit) return null;
+      pl.shelves.push({ y, h: fit.d, x: fit.w });
+      pl.top = y + fit.d;
+      return { plate, x: 0, y, rot: fit.rot, w: fit.w, d: fit.d };
+    };
+    let spot = null;
+    for (let k = 0; k < plates.length && !spot; k++) spot = tryPlate(plates[k], k);
+    if (!spot) {
+      plates.push({ shelves: [], top: 0 });
+      spot = tryPlate(plates[plates.length - 1], plates.length - 1);
+      // Lebih besar dari katil walaupun seorang (tak berlaku selepas had saiz): plate sendiri.
+      if (!spot) {
+        plates[plates.length - 1].shelves.push({ y: 0, h: Infinity, x: Infinity });
+        spot = { plate: plates.length - 1, x: 0, y: 0, rot: 0, w, d, over: true };
+      }
+    }
+    out[i] = spot;
+  }
+  return out;
+}
+
+/** Mesh satu bahagian diletak di tempatnya atas plate: (x, y) tapak, pusing 90 kalau rot. */
+export function placeMesh(mesh, b, spot) {
+  const out = new Float32Array(mesh.length);
+  for (let i = 0; i < mesh.length; i += 3) {
+    const x = mesh[i]; const y = mesh[i + 1];
+    if (spot.rot) {
+      // (x, y) -> (-y, x): pusingan sebenar, jadi arah segitiga (muka luar) kekal.
+      out[i] = b.y1 - y + spot.x;
+      out[i + 1] = x - b.x0 + spot.y;
+    } else {
+      out[i] = x - b.x0 + spot.x;
+      out[i + 1] = y - b.y0 + spot.y;
+    }
+    out[i + 2] = mesh[i + 2];
+  }
+  return out;
+}
+
+/**
+ * Plate almari: rumah terlentang dan SETIAP laci, disusun atas katil A1.
+ * @returns [{ items: [{ part: 'rumah' | 'laci', n, spot }], w, d }]
+ */
+function almariPlates(built) {
+  const parts = [{ part: 'rumah', n: 0, mesh: built.carcass.mesh },
+    ...Array.from({ length: built.plan.drawers }, (_, i) => ({ part: 'laci', n: i + 1, mesh: built.drawer.mesh }))];
+  const bounds = { rumah: xyBounds(built.carcass.mesh), laci: xyBounds(built.drawer.mesh) };
+  const spots = packPlates(parts.map((pt) => bounds[pt.part]));
+  const plates = [];
+  parts.forEach((pt, i) => {
+    const spot = spots[i];
+    plates[spot.plate] ||= { items: [], w: 0, d: 0 };
+    const pl = plates[spot.plate];
+    pl.items.push({ part: pt.part, n: pt.n, spot, bounds: bounds[pt.part] });
+    pl.w = Math.max(pl.w, spot.x + spot.w);
+    pl.d = Math.max(pl.d, spot.y + spot.d);
+  });
+  return plates;
+}
+
+/** Mesh satu plate almari (semua bahagiannya, seperti dicetak), untuk STL dan pandangan 3D. */
+export function plateMesh(built, plate) {
+  const meshes = plate.items.map((it) => placeMesh(it.part === 'rumah' ? built.carcass.mesh : built.drawer.mesh, it.bounds, it.spot));
+  const out = new Float32Array(meshes.reduce((n, m) => n + m.length, 0));
+  let at = 0;
+  for (const m of meshes) {
+    out.set(m, at);
+    at += m.length;
+  }
+  return out;
+}
+
+/** "rumah + laci 1-2", untuk senarai plate. */
+export function plateLabel(plate) {
+  const laci = plate.items.filter((it) => it.part === 'laci').map((it) => it.n);
+  const bits = [];
+  if (plate.items.some((it) => it.part === 'rumah')) bits.push('rumah');
+  if (laci.length) {
+    const lo = Math.min(...laci); const hi = Math.max(...laci);
+    bits.push(laci.length === 1 ? `laci ${lo}` : hi - lo + 1 === laci.length ? `laci ${lo}-${hi}` : `laci ${laci.sort((a, b) => a - b).join(', ')}`);
+  }
+  return bits.join(' + ');
+}

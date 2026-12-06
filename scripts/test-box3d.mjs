@@ -143,8 +143,10 @@ check('almari 40 mm: 8 laci dikurangkan ke 2 (ruang >= 15 mm)', low.drawers === 
   JSON.stringify({ n: low.drawers, bay: low.bay }));
 check('8 laci muat dalam almari 160 mm', B.planAlmari({ kind: 'almari', height: 160, drawers: 8 }).drawers === 8);
 const huge = B.planAlmari({ kind: 'almari', length: 999, width: 999, height: 999, drawers: 3 });
-check('paling besar 256 x 256 x 256 (katil A1)', huge.closed.length === 256 && huge.closed.width === 256 && huge.closed.height === 256 && huge.fits,
+check('paling besar 256 lebar x 251 dalam x 256 tinggi (katil A1)', huge.closed.length === 256 && huge.closed.width === 251 && huge.closed.height === 256 && huge.fits,
   JSON.stringify(huge.closed));
+check('dalam 251: laci + sirip tepat muat katil A1', huge.drawer.width + B.ALMARI.fin.out <= 256 && B.almariMaxDepth() === 251,
+  huge.drawer.width + B.ALMARI.fin.out);
 check('ditanda: lebar, dalam, tinggi dihadkan', huge.clamped.join() === 'length,width,height');
 check('paling kecil 40 mm', B.planAlmari({ kind: 'almari', length: 5, width: 5, height: 5 }).closed.length === 40);
 check('nama fail almari-120x100x120-3laci', B.almariStem(A) === 'almari-120x100x120-3laci');
@@ -175,6 +177,64 @@ const alm = B.buildAlmari3D({ kind: 'almari' }, THREE);
 check('berat PLA almari lalai munasabah (40-120 g)', alm.grams > 40 && alm.grams < 120, alm.grams);
 const astl = new Uint8Array(trianglesToStl(alm.drawer.mesh, 'SifuLaser Box 3D laci'));
 check('STL laci sah', astl.length === 84 + 50 * (alm.drawer.mesh.length / 9));
+
+console.log('almari: semua atas katil A1, satu STL setiap plate');
+// Isipadu bertanda: pusingan dan anjakan mengekalkannya, jadi plate = jumlah bahagiannya
+// (dan muka luar masih ke luar selepas dipusing 90).
+const vol = (m) => {
+  let v = 0;
+  for (let i = 0; i < m.length; i += 9) {
+    v += (m[i] * (m[i + 4] * m[i + 8] - m[i + 5] * m[i + 7]) - m[i + 1] * (m[i + 3] * m[i + 8] - m[i + 5] * m[i + 6])
+      + m[i + 2] * (m[i + 3] * m[i + 7] - m[i + 4] * m[i + 6])) / 6;
+  }
+  return v;
+};
+for (const [label, raw, want] of [
+  ['Kecil', B.presetPatch('kecil', 'almari'), 1], ['Sederhana', B.presetPatch('sederhana', 'almari'), 1],
+  ['Besar', B.presetPatch('besar', 'almari'), 3], ['120 x 100 x 120', ALM, 1],
+  ['sempit tinggi 8 laci', { length: 60, width: 200, height: 250, drawers: 8 }, 3],
+  ['paling besar 8 laci', { length: 999, width: 999, height: 999, drawers: 8 }, 9],
+]) {
+  const a = B.buildAlmari3D({ kind: 'almari', ...raw }, THREE);
+  const pl = a.plates;
+  check(`${label}: ${want} plate`, pl.length === want, `${pl.length}: ${pl.map(B.plateLabel).join(' | ')}`);
+  const all = pl.flatMap((p) => p.items.map((it) => (it.part === 'rumah' ? 'rumah' : `laci${it.n}`))).sort();
+  const expect = ['rumah', ...Array.from({ length: a.plan.drawers }, (_, i) => `laci${i + 1}`)].sort();
+  check(`${label}: rumah sekali, setiap laci sekali`, JSON.stringify(all) === JSON.stringify(expect), all.join());
+  let ok = true; let gapOK = true;
+  for (const p of pl) {
+    if (p.w > 256 + 1e-6 || p.d > 256 + 1e-6) ok = false;
+    for (const [i, A] of p.items.entries()) {
+      for (const Bb of p.items.slice(i + 1)) {
+        const sep = Math.max(Bb.spot.x - (A.spot.x + A.spot.w), A.spot.x - (Bb.spot.x + Bb.spot.w),
+          Bb.spot.y - (A.spot.y + A.spot.d), A.spot.y - (Bb.spot.y + Bb.spot.d));
+        if (sep < B.PLATE.gap - 1e-6) gapOK = false;
+      }
+    }
+  }
+  check(`${label}: setiap plate muat 256 x 256`, ok, pl.map((p) => `${p.w.toFixed(1)}x${p.d.toFixed(1)}`).join(' '));
+  check(`${label}: bahagian tak bertindih, jarak >= ${B.PLATE.gap} mm`, gapOK);
+  let meshOK = true; let volOK = true;
+  for (const p of pl) {
+    const m = B.plateMesh(a, p);
+    const parts = p.items.map((it) => (it.part === 'rumah' ? a.carcass.mesh : a.drawer.mesh));
+    if (m.length !== parts.reduce((n, x) => n + x.length, 0)) meshOK = false;
+    const bb = bounds(m);
+    if (Math.abs(bb.lo[0]) > 1e-3 || Math.abs(bb.lo[1]) > 1e-3 || Math.abs(bb.hi[0] - p.w) > 1e-3 || Math.abs(bb.hi[1] - p.d) > 1e-3 || Math.abs(bb.lo[2]) > 1e-6) meshOK = false;
+    const want = parts.reduce((n, x) => n + vol(x), 0);
+    if (Math.abs(vol(m) - want) > Math.abs(want) * 1e-5) volOK = false;
+  }
+  check(`${label}: mesh plate = semua bahagiannya, di katil (z 0), sempadan = susunan`, meshOK);
+  check(`${label}: isipadu kekal selepas dipusing (muka luar ke luar)`, volOK);
+}
+const sed = B.buildAlmari3D({ kind: 'almari', ...B.presetPatch('sederhana', 'almari') }, THREE);
+check('Sederhana: label plate "rumah + laci 1-3"', B.plateLabel(sed.plates[0]) === 'rumah + laci 1-3', B.plateLabel(sed.plates[0]));
+check('STL semua sah', (() => {
+  const m = B.plateMesh(sed, sed.plates[0]);
+  const st = new Uint8Array(trianglesToStl(m, 'SifuLaser Box 3D semua'));
+  return st.length === 84 + 50 * (m.length / 9);
+})());
+check('dipusing: ada laci yang dipusing 90 pada plate Sederhana', sed.plates[0].items.some((it) => it.spot.rot === 1));
 
 console.log('saiz cepat: jengkal tangan budak');
 check('1 jengkal budak = 10 cm (diukur bos)', B.JENGKAL === 100);

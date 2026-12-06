@@ -5,12 +5,14 @@
 //   tutup  - kotak siap, penutup terpasang
 //   buka   - penutup diangkat di atas kotak, terbalik seperti dipasang
 //   katil  - kedua-duanya seperti dicetak, bukaan ke atas, atas katil Bambu Lab A1
-//            256 x 256 mm (garis segi empat), supaya nampak kedua-duanya muat
+//            256 x 256 mm (garis segi empat), supaya nampak kedua-duanya muat. Almari:
+//            rumah dan setiap laci seperti dalam STL "semua", satu katil setiap plate
 //
 // Dunia: mm, z ke atas, lantai di z = 0. Mesh tray3d: x 0..L, y 0..W, z 0..H.
 
 import * as THREE from '../vendor/three.module.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
+import { plateMesh } from './geom/box3d.js';
 
 const GAP = 12;   // antara kotak dan penutup atas katil, mm
 
@@ -165,17 +167,19 @@ export class Box3DView {
       return geo;
     };
     if (o.pose === 'katil') {
-      // Seperti dicetak: rumah terlentang (belakang di katil), satu laci bukaan ke atas.
-      const span = C.length + GAP + Dr.length;
-      const house = raw(built.carcass.mesh);
-      house.translate(-span / 2, -C.width / 2, 0);
-      house.computeVertexNormals();
-      add(house);
-      const one = raw(built.drawer.mesh);
-      one.translate(span / 2 - Dr.length, -Dr.width / 2, 0);
-      one.computeVertexNormals();
-      add(one);
-      this.bedOutline(o.bed || 256);
+      // Seperti dalam STL "semua": rumah terlentang dan SETIAP laci, tersusun atas katil A1;
+      // lebih dari satu plate bila tak muat, sebaris dari kiri ke kanan.
+      const bed = o.bed || 256;
+      const step = bed + 40;
+      const n = built.plates.length;
+      built.plates.forEach((pl, k) => {
+        const cx = (k - (n - 1) / 2) * step;
+        const geo = raw(plateMesh(built, pl));
+        geo.translate(cx - pl.w / 2, -pl.d / 2, 0);
+        geo.computeVertexNormals();
+        add(geo);
+        this.bedOutline(bed, cx);
+      });
     } else {
       // Berdiri: (x, y, z) dicetak -> (x, -z, y), kemudian depan di -D/2.
       const house = raw(built.carcass.mesh);
@@ -199,14 +203,14 @@ export class Box3DView {
     this.finish(JSON.stringify(['almari', C.length, C.width, C.height, plan.drawers, o.pose]));
   }
 
-  bedOutline(bed) {
+  bedOutline(bed, cx = 0) {
     const pts = [[-bed / 2, -bed / 2], [bed / 2, -bed / 2], [bed / 2, bed / 2], [-bed / 2, bed / 2], [-bed / 2, -bed / 2]]
-      .map(([x, y]) => new THREE.Vector3(x, y, 0.05));
+      .map(([x, y]) => new THREE.Vector3(cx + x, y, 0.05));
     this.root.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x2f7d4f })));
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(bed, bed), new THREE.MeshBasicMaterial({
       color: 0x2f7d4f, transparent: true, opacity: 0.06, depthWrite: false,
     }));
-    plate.position.z = 0.02;
+    plate.position.set(cx, 0, 0.02);
     this.root.add(plate);
   }
 
