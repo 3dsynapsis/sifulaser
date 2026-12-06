@@ -36,6 +36,7 @@ export const TOOLS = {
   uvfile: { name: 'UV File Generator', path: '/uvfile/' },
   keychainuv: { name: 'Keychain UV File Generator', path: '/keychainuv/' },
   uvplak: { name: 'UV Plak Generator', path: '/uvplak/' },
+  box3d: { name: 'Box Maker 3D Print', path: '/box3d/' },
 };
 
 /** The tool this copy of the gallery is running inside. */

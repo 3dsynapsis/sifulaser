@@ -35,6 +35,7 @@ import {
   LayoutGrid,
   Luggage,
   Newspaper,
+  Package,
   PenLine,
   Printer,
   Puzzle,
@@ -206,6 +207,38 @@ export const TOOLS: ToolEntry[] = [
       'cutlery',
     ],
     Icon: LayoutGrid,
+  },
+  {
+    // Bos, 6 Dis 2026: kotak asas bertutup untuk CETAK 3D, dinding satu garisan
+    // (konsep Super jimat Tray Organizer), penutup sarung, paling besar saiz katil
+    // Bambu Lab A1 256 x 256 x 256. Kod dalam docs/tray (penjana cetak 3D Tray).
+    // FOTO 3D, 6 Disember 2026: `node scripts/tile-shots.mjs docs/images/tools box3d`.
+    title: 'Box Maker 3D Print',
+    shortDescription: 'Kotak bertutup untuk 3D print.',
+    description:
+      'Reka kotak bertutup untuk 3D printer - taip saiz, dapat STL kotak dan penutup sarung dengan dinding satu garisan 0.45 mm (paling jimat filamen), muat Bambu Lab A1 sehingga 256 x 256 x 256 mm.',
+    href: '#/box3d',
+    group: 'idea',
+    variant: 'art',
+    art: '/images/tools/box3d.webp',
+    keywords: [
+      'kotak',
+      'box',
+      'penutup',
+      'lid',
+      'bekas',
+      '3d print',
+      'cetak 3d',
+      'stl',
+      'bambu',
+      'a1',
+      'vase',
+      'spiral vase',
+      'jimat',
+      'filamen',
+      'pla',
+    ],
+    Icon: Package,
   },
   {
     // Tinggi dalam senarai idea: rehal ialah hadiah yang paling kerap diminta

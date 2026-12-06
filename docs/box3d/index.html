@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Box Maker 3D Print - kotak bertutup untuk cetak 3D, dinding satu garisan</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>&#128230;</text></svg>">
+<!-- Box Maker 3D Print (bos, 6 Disember 2026) berjalan atas kod Tray Organizer: jasadnya
+     dibina oleh penjana cetak 3D Tray, dan galeri "Reka bentuk saya" Tray. Di laman, kod
+     itu di /tray/. -->
+<link rel="stylesheet" href="/tray/styles.css">
+</head>
+<body class="box3d-tool">
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">&#128230;</span>
+      <input id="projectName" class="name-input" value="Kotak 3D tanpa nama" spellcheck="false" aria-label="Nama projek">
+      <span id="status" class="status" title="Disimpan automatik dalam pelayar ini sahaja. Tekan Simpan untuk menyimpan ke akaun.">Disimpan di pelayar</span>
+    </div>
+
+    <div class="midbar">
+      <div class="viewtoggle" id="poseToggle" role="tablist" aria-label="Paparan">
+        <button class="vt" data-pose="tutup" role="tab" aria-selected="true">Bertutup</button>
+        <button class="vt" data-pose="buka" role="tab" aria-selected="false">Terbuka</button>
+        <button class="vt" data-pose="katil" role="tab" aria-selected="false">Atas katil A1</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="icon-btn" id="helpBtn" title="Cara cetak">?</button>
+      <button class="soft" id="saveBtn">Simpan</button>
+      <button class="ghost quiet" id="filesBtn" title="Reka bentuk saya" aria-label="Reka bentuk saya"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="files-label">Reka bentuk saya</span></button>
+      <!-- id="exportBtn": /shared/export-gate.js minta daftar masuk sebelum muat turun. -->
+      <button class="primary" id="exportBtn">Export</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage" id="stage" data-backdrop="light">
+      <div id="stage3d" class="stage-pane"></div>
+      <button class="frame-btn" id="frameBtn" title="Tengok semula keseluruhan kotak">&#8982;</button>
+      <div class="stage-hint" id="stageHint"></div>
+    </section>
+
+    <aside class="inspector" id="inspector"></aside>
+  </main>
+</div>
+
+<dialog id="exportDlg" class="dlg"></dialog>
+<dialog id="helpDlg" class="dlg"></dialog>
+<dialog id="saveDlg" class="dlg"></dialog>
+<dialog id="filesDlg" class="dlg"></dialog>
+
+<script type="module" src="/tray/src/box3dMain.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "64b33f01984840f982c28feb1569fb91"}'></script><!-- End Cloudflare Web Analytics -->
+<!-- Daftar masuk sebelum muat turun. Dihidangkan dari laman, jadi tiada bila
+     alat dijalankan sendiri semasa pembangunan - dan tiada bermakna export
+     berfungsi, iaitu cara yang betul untuk corong gagal. -->
+<script type="module" src="/shared/export-gate.js"></script>
+</body>
+</html>

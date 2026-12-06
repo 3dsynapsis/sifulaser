@@ -36,18 +36,29 @@ export const TOOLS = {
   uvfile: { name: 'UV File Generator', path: '/uvfile/' },
   keychainuv: { name: 'Keychain UV File Generator', path: '/keychainuv/' },
   uvplak: { name: 'UV Plak Generator', path: '/uvplak/' },
+  box3d: { name: 'Box Maker 3D Print', path: '/box3d/' },
 };
 
-/** The tool this copy of the gallery is running inside. */
-export const TOOL = 'tray';
+/**
+ * The tool this copy of the gallery is running inside. The Box Maker 3D Print tab runs
+ * on this same code and says so with useTool, so its designs stay its own.
+ */
+export let TOOL = 'tray';
 
 /** Nama bila pengguna tidak menamakannya. */
-const UNTITLED = 'Dulang tanpa nama';
+let UNTITLED = 'Dulang tanpa nama';
 
 /** Apa yang disimpan, dalam bahasa pengguna - baris kecil di bawah galeri. */
-const KEPT = 'Yang disimpan ialah tetapannya - saiz, mod laser atau cetak 3D, bahan, susunan petak, '
+let KEPT = 'Yang disimpan ialah tetapannya - saiz, mod laser atau cetak 3D, bahan, susunan petak, '
   + 'pembahagi - bukan fail potong. Jadi reka bentuk lama masih boleh diedit, dan sentiasa '
   + 'dipotong dengan versi alat yang terkini.';
+
+/** Run as another tool that shares this code. Call before anything else here. */
+export function useTool(tool, untitled, kept = KEPT) {
+  TOOL = tool;
+  UNTITLED = untitled;
+  KEPT = kept;
+}
 
 /**
  * How much tool-specific data a design may carry, in bytes of JSON.

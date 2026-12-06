@@ -481,3 +481,10 @@ edit"; setuju fail design disimpan di server, sesiapa yang ada link boleh buka.
 
 > **Dibuat terus dalam salinan ini**: `src/share.js`, dan tambahan dalam `plakFlow.js`,
 > `plakMain.js`, `plakSaved.js`, `styles.css`. Salin balik ke `13_Puzzle Generator`.
+
+## Senarai alat galeri: Box Maker 3D Print (6 Disember 2026)
+
+`src/designs.js` - senarai `TOOLS` ditambah `box3d` (Box Maker 3D Print, `/box3d/`)
+supaya reka bentuk dari tab baharu itu boleh dibuka dari "Reka bentuk saya" di sini.
+**Dibuat terus dalam salinan ini**: salin baris itu balik ke projek sumber sebelum
+kemas kini seterusnya, atau ia hilang.

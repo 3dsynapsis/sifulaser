@@ -4,6 +4,7 @@ import { App } from './App'
 import { HomePage } from './pages/HomePage'
 import { BoxMakerPage } from './pages/BoxMakerPage'
 import { TrayPage } from './pages/TrayPage'
+import { Box3dPage } from './pages/Box3dPage'
 import { PuzzlePage } from './pages/PuzzlePage'
 import { TextEngraverPage } from './pages/TextEngraverPage'
 import { StandPage } from './pages/StandPage'
@@ -110,6 +111,8 @@ const Root = () => {
       return <BoxMakerPage />
     case 'tray':
       return <TrayPage />
+    case 'box3d':
+      return <Box3dPage />
     case 'plakbox':
       return <PlakBoxPage />
     case 'puzzle':

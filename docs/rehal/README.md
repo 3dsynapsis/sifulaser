@@ -93,3 +93,10 @@ kalau tidak ia hilang senyap.
 supaya reka bentuk dari tab baharu itu boleh dibuka dari "Reka bentuk saya" di sini.
 **Dibuat terus dalam salinan ini**: salin baris itu balik ke projek sumber sebelum
 kemas kini seterusnya, atau ia hilang.
+
+## Senarai alat galeri: Box Maker 3D Print (6 Disember 2026)
+
+`src/designs.js` - senarai `TOOLS` ditambah `box3d` (Box Maker 3D Print, `/box3d/`)
+supaya reka bentuk dari tab baharu itu boleh dibuka dari "Reka bentuk saya" di sini.
+**Dibuat terus dalam salinan ini**: salin baris itu balik ke projek sumber sebelum
+kemas kini seterusnya, atau ia hilang.

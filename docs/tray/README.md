@@ -155,3 +155,31 @@ node scripts/tile-shots.mjs docs/images/tools tray
 supaya reka bentuk dari tab baharu itu boleh dibuka dari "Reka bentuk saya" di sini.
 **Dibuat terus dalam salinan ini**: salin baris itu balik ke projek sumber sebelum
 kemas kini seterusnya, atau ia hilang.
+
+## Box Maker 3D Print (6 Disember 2026)
+
+Tab baharu `sifulaser.com/box3d/` (halaman React `#/box3d`). Bos: kotak asas untuk cetak
+3D, dinding satu garisan sahaja - konsep Super jimat di sini - dan paling besar saiz
+Bambu Lab A1.
+
+- `src/geom/box3d.js`: kotak = dulang SATU petak, penutup = satu lagi dulang satu petak
+  yang lebih besar, diterbalikkan, dindingnya menyarung di LUAR kotak. Kedua-duanya
+  dibina oleh `buildTray3D` (satu cangkerang manifold setiap satu). Dinding 0.45 mm,
+  lantai 0.8 mm (STRENGTHS 'superjimat'). Kelonggaran penutup 0.25 mm setiap sisi; bucu
+  penutup sepusat dengan bucu luar kotak (jejari dalam penutup = fillet + dinding +
+  kelonggaran). Dalam penutup ikut tinggi kotak (suku, 8 hingga 25 mm) atau ditaip.
+- Saiz ditaip sebagai ruang dalam atau ukuran luar kotak siap bertutup (macam Box
+  Maker). Paling besar: kotak siap 256 x 256 x 256 mm (ruang dalam 253.7 x 253.7 x
+  254.4 dengan penutup). Tiada "sifulaser" terbenam: lantai 0.8 terlalu nipis, dan atas
+  penutup muka yang dilihat; jenama dalam pengepala STL dan nama fail sahaja.
+- `src/box3dMain.js` (halaman: tetapan, export STL kotak / penutup / ZIP, simpan) dan
+  `src/box3dView.js` (3D: bertutup, terbuka, atas katil A1). `docs/box3d/index.html`
+  memuatkan `/tray/styles.css` dan `/tray/src/box3dMain.js`.
+- `src/designs.js`: `TOOL` kini `let`, dengan `useTool(tool, untitled, kept)` macam galeri
+  Puzzle, supaya reka bentuk tab ini disimpan sebagai `'box3d'`. Tray sendiri tidak
+  berubah.
+- Ujian: `node scripts/test-box3d.mjs`.
+
+> **Dibuat terus dalam salinan ini**: `src/geom/box3d.js`, `src/box3dMain.js`,
+> `src/box3dView.js`, dan `useTool` dalam `src/designs.js`. Salin balik ke projek sumber
+> sebelum "Cara kemas kini" dijalankan lagi, atau tab ini rosak senyap.

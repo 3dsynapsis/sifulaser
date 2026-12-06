@@ -1,5 +1,5 @@
-// Gambar tile untuk tujuh alat 3D di halaman utama: Box Maker, Stand Nama, Tag,
-// Rehal, Cake Topper, Tray Organizer, Plak Box. Guna Chrome sedia ada melalui
+// Gambar tile untuk alat 3D di halaman utama: Box Maker, Stand Nama, Tag, Rehal,
+// Cake Topper, Tray Organizer, Plak Box, Box Maker 3D Print. Guna Chrome sedia ada melalui
 // DevTools Protocol - tiada pakej baru.
 //
 //   node scripts/tile-shots.mjs <folder-output> [nama ...]
@@ -233,6 +233,17 @@ const SHOTS = [
     dir: 'plakbox',
     // Lalai: tapak Standard, plak 230 x 80 x 310 mm dalam kotak akrilik 3 mm.
     setup: [],
+  },
+  {
+    name: 'box3d',
+    dir: 'box3d',
+    // Box Maker 3D Print (6 Disember 2026): kotak lalai 100 x 70 x 50 mm ruang dalam,
+    // penutup terangkat supaya nampak ia kotak bertutup, dalam PLA hijau - kotak putih
+    // atas well kelabu tidak terbaca pada 128 px. Alat ini tinggal dalam docs/tray.
+    setup: [
+      click('Terbuka'),
+      `(() => { const b = document.querySelector('#inspector [aria-label="Hijau"]'); if (!b) return 'tiada swatch'; b.click(); return 'warna hijau'; })()`,
+    ],
   },
 ]
 
