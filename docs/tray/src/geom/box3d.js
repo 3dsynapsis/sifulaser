@@ -57,8 +57,39 @@ export const DEFAULTS = {
   drawers: 3,              // almari: bilangan laci
 };
 
-/** Saiz almari laci yang baru dipilih: lebar x dalam x tinggi luar, mm. */
-export const ALMARI_DEFAULTS = { length: 120, width: 100, height: 120, drawers: 3 };
+// Saiz cepat (bos, 6 Dis 2026): "sederhana tu ialah satu jengkal, kecil ialah separuh
+// jengkal, kalau besar tu maksudnya ialah 2 jengkal budak" - supaya budak mudah faham.
+// Jengkal tangan BUDAK, diukur bos: 10 cm. Jengkal ialah ukuran LUAR (benda yang
+// dipegang): panjang kotak, lebar dan tinggi almari. Nisbah kotak 10 : 7 : 5 (macam kotak
+// lalai). Bahagian yang dicetak setiap saiz tidak lebih tinggi dari BOX3D.tallWarn, jadi
+// tiada amaran goyang: kotak besar 10 cm tinggi, almari paling dalam 10 cm (dalam almari
+// ialah tinggi cetakan, kerana rumah dicetak terlentang).
+export const JENGKAL = 100;
+export const PRESETS = [
+  { id: 'kecil', name: 'Kecil', span: '½ jengkal',
+    kotak: { length: 50, width: 35, height: 25 }, almari: { length: 50, width: 40, height: 50, drawers: 2 } },
+  { id: 'sederhana', name: 'Sederhana', span: '1 jengkal',
+    kotak: { length: 100, width: 70, height: 50 }, almari: { length: 100, width: 80, height: 100, drawers: 3 } },
+  { id: 'besar', name: 'Besar', span: '2 jengkal',
+    kotak: { length: 200, width: 140, height: 100 }, almari: { length: 200, width: 100, height: 200, drawers: 4 } },
+];
+
+/** Tetapan untuk satu saiz cepat. Kotak: ukuran luar, dalam penutup ikut tinggi semula. */
+export function presetPatch(id, kind) {
+  const pr = PRESETS.find((x) => x.id === id);
+  if (!pr) return {};
+  return kind === 'almari' ? { ...pr.almari } : { measure: 'outside', lidDepth: null, ...pr.kotak };
+}
+
+/** Saiz cepat yang sepadan dengan pelan ini (ukuran luar siap), atau null kalau saiz sendiri. */
+export function presetOf(plan, kind) {
+  const c = plan.closed;
+  const hit = PRESETS.find((pr) => {
+    const d = kind === 'almari' ? pr.almari : pr.kotak;
+    return ['length', 'width', 'height'].every((k) => Math.abs(c[k] - d[k]) < 0.05);
+  });
+  return hit ? hit.id : null;
+}
 
 /** Almari laci: had dan kelonggaran. */
 export const ALMARI = {

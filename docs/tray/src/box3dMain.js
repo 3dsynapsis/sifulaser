@@ -8,7 +8,7 @@
 import * as THREE from '../vendor/three.module.js';
 import {
   BOX3D, DEFAULTS, COLOURS, colourOf, cleanBox, buildBox3D, maxInner, lidDepthFor, stemOf,
-  KINDS, ALMARI, ALMARI_DEFAULTS, buildAlmari3D, almariStem,
+  KINDS, ALMARI, buildAlmari3D, almariStem, JENGKAL, PRESETS, presetPatch, presetOf,
 } from './geom/box3d.js';
 import { trianglesToStl } from './geom/tray3d.js';
 import { Box3DView } from './box3dView.js';
@@ -50,7 +50,8 @@ function loadState() {
       };
     }
   } catch { /* pelayar tanpa storan: mula baharu */ }
-  return { name: UNTITLED, params: cleanBox(DEFAULTS), pose: 'tutup' };
+  // Pelawat baharu bermula pada saiz cepat Sederhana (1 jengkal).
+  return { name: UNTITLED, params: cleanBox({ ...DEFAULTS, ...presetPatch('sederhana', 'kotak') }), pose: 'tutup' };
 }
 
 const state = loadState();
@@ -154,6 +155,30 @@ const seg = (options, current, onPick) => h('div', { class: 'seg', role: 'group'
   options.map(([id, label]) => h('button', {
     type: 'button', 'aria-pressed': String(current === id), onclick: () => { if (current !== id) onPick(id); },
   }, label)));
+const cm = (d) => `${d.length / 10} x ${d.width / 10} x ${d.height / 10} cm`;
+
+/**
+ * Saiz cepat ikut jengkal tangan budak (bos, 6 Dis 2026): Kecil ½, Sederhana 1, Besar 2
+ * jengkal. Gaya dalam baris (bukan styles.css): fail CSS yang masih dalam cache tidak
+ * merosakkan butang dua baris ini.
+ */
+function presetRow() {
+  const kind = state.params.kind;
+  const on = presetOf(built.plan, kind);
+  return [
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Saiz cepat' }, PRESETS.map((pr) => h('button', {
+      type: 'button',
+      'aria-pressed': String(on === pr.id),
+      style: 'display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px',
+      onclick: () => { if (on !== pr.id) set(presetPatch(pr.id, kind)); },
+    }, h('span', { text: pr.name, style: 'font-size:13px' }),
+    h('span', { text: pr.span, style: 'font-size:11px;font-weight:400' })))),
+    h('p', { class: 'hint', text: `Ikut jengkal tangan budak, 1 jengkal ≈ ${JENGKAL / 10} cm. `
+      + `${PRESETS.map((pr) => `${pr.name} ${cm(pr[kind])}`).join(', ')}`
+      + `${kind === 'almari' ? ' (lebar x dalam x tinggi)' : ''}. Boleh ubah sendiri di bawah.` }),
+  ];
+}
+
 const NAMES = {
   length: 'panjang', width: 'lebar', height: 'tinggi', drawers: 'bilangan laci',
 };
@@ -166,10 +191,8 @@ function renderPanel() {
     h('h2', { class: 'insp-title', text: 'Box Maker 3D Print' }),
     group('Jenis',
       seg(KINDS.map((k) => [k.id, k.name]), p.kind, (id) => {
-        // Saiz permulaan setiap jenis: kotak 100 x 70 x 50 ruang dalam, almari 120 x 100 x 120 luar.
-        set(id === 'almari'
-          ? { kind: 'almari', ...ALMARI_DEFAULTS }
-          : { kind: 'kotak', measure: DEFAULTS.measure, length: DEFAULTS.length, width: DEFAULTS.width, height: DEFAULTS.height });
+        // Setiap jenis bermula pada saiz cepat Sederhana (1 jengkal), supaya butangnya terpilih.
+        set({ kind: id, ...presetPatch('sederhana', id) });
       }),
       h('p', { class: 'hint', text: almari()
         ? 'Almari kecil dengan laci yang ditarik keluar. Rumah dicetak terlentang, setiap laci dicetak bukaan ke atas.'
@@ -206,6 +229,7 @@ function kotakGroups() {
   const shown = inside ? plan.inner : plan.closed;
   return [
     group('Saiz',
+      presetRow(),
       seg([['inside', 'Ukuran dalam'], ['outside', 'Ukuran luar']], p.measure, (id) => {
         // Kekalkan kotak yang sama, cuma cara membacanya bertukar.
         const from = id === 'inside' ? plan.inner : plan.closed;
@@ -256,6 +280,7 @@ function almariGroups() {
   const { plan } = built;
   return [
     group('Saiz almari (luar)',
+      presetRow(),
       numField('Lebar', plan.closed.length, { min: ALMARI.min, max: BOX3D.bed, onSet: (v) => set({ length: v }) }),
       numField('Tinggi', plan.closed.height, { min: ALMARI.min, max: BOX3D.bed, onSet: (v) => set({ height: v }) }),
       numField('Dalam', plan.closed.width, { min: ALMARI.min, max: BOX3D.bed, onSet: (v) => set({ width: v }) }),
@@ -463,12 +488,16 @@ for (const [btn, dlg, fill] of [['#saveBtn', '#saveDlg', fillSaveDialog], ['#fil
 // ---- bantuan -----------------------------------------------------------------------------
 
 $('#helpBtn').addEventListener('click', () => {
+  const size = ['Pilih saiz', `Kecil, Sederhana atau Besar ikut jengkal tangan budak (1 jengkal ≈ ${JENGKAL / 10} cm): `
+    + `½, 1 dan 2 jengkal. Atau taip saiz sendiri.`];
   const steps = almari() ? [
+    size,
     ['Download STL', `Butang Export: STL rumah almari dan STL laci (cetak ${built.plan.drawers} kali), atau kedua-dua dalam ZIP.`],
     ['Cetak rumah', 'Terlentang seperti dalam STL: belakang di katil, bukaan depan ke atas. Para antara laci jadi dinding, jadi tiada sokongan.'],
     ['Cetak laci', 'Bukaan ke atas, sirip pemegang di depan. Wall generator Arachne, Wall loops 1. Bukan Spiral vase.'],
     ['Pasang', `Dirikan rumah, masukkan laci dengan sirip di depan. Longgar ${ALMARI.clear} mm setiap sisi.`],
   ] : [
+    size,
     ['Download STL', 'Butang Export: STL kotak dan STL penutup, atau kedua-dua dalam ZIP.'],
     ['Buka dalam Bambu Studio', 'Satu bahagian satu plate. Kedua-duanya sudah menghadap betul: kotak bukaan ke atas, penutup terbalik (atasnya di katil).'],
     ['Pilih cara cetak', 'Paling laju: Others > Spiral vase (dinding satu garisan berterusan). Atau biasa: Wall generator Arachne, Wall loops 1. Tiada sokongan.'],

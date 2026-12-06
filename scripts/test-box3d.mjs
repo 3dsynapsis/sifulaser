@@ -128,8 +128,9 @@ const bounds = (m) => {
 };
 
 console.log('almari laci: saiz');
-const A = B.planAlmari({ kind: 'almari', ...B.ALMARI_DEFAULTS });
-check('lalai 120 x 100 x 120, 3 laci', A.closed.length === 120 && A.closed.width === 100 && A.closed.height === 120 && A.drawers === 3);
+const ALM = { length: 120, width: 100, height: 120, drawers: 3 };
+const A = B.planAlmari({ kind: 'almari', ...ALM });
+check('almari 120 x 100 x 120, 3 laci', A.closed.length === 120 && A.closed.width === 100 && A.closed.height === 120 && A.drawers === 3);
 check('rumah dicetak terlentang: 120 lebar x 120 tinggi, 100 dalam (z)', A.carcass.length === 120 && A.carcass.width === 120 && A.carcass.height === 100);
 check('ruang laci 119.1 x 39.4, dalam 99.2', A.bay.width === 119.1 && A.bay.height === 39.4 && A.bay.depth === 99.2, JSON.stringify(A.bay));
 check('laci 118.5 x 98.7 x 39.1', A.drawer.length === 118.5 && A.drawer.width === 98.7 && A.drawer.height === 39.1, JSON.stringify(A.drawer));
@@ -149,7 +150,7 @@ check('paling kecil 40 mm', B.planAlmari({ kind: 'almari', length: 5, width: 5, 
 check('nama fail almari-120x100x120-3laci', B.almariStem(A) === 'almari-120x100x120-3laci');
 
 console.log('almari laci: jasad');
-for (const raw of [{ ...B.ALMARI_DEFAULTS }, { length: 40, width: 40, height: 40, drawers: 1 }, { length: 256, width: 256, height: 256, drawers: 8 }, { length: 90, width: 60, height: 200, drawers: 5 }]) {
+for (const raw of [ALM, { length: 40, width: 40, height: 40, drawers: 1 }, { length: 256, width: 256, height: 256, drawers: 8 }, { length: 90, width: 60, height: 200, drawers: 5 }]) {
   const built = B.buildAlmari3D({ kind: 'almari', ...raw }, THREE);
   const { plan: P } = built;
   const label = `almari ${P.closed.length}x${P.closed.width}x${P.closed.height} ${P.drawers} laci`;
@@ -174,6 +175,27 @@ const alm = B.buildAlmari3D({ kind: 'almari' }, THREE);
 check('berat PLA almari lalai munasabah (40-120 g)', alm.grams > 40 && alm.grams < 120, alm.grams);
 const astl = new Uint8Array(trianglesToStl(alm.drawer.mesh, 'SifuLaser Box 3D laci'));
 check('STL laci sah', astl.length === 84 + 50 * (alm.drawer.mesh.length / 9));
+
+console.log('saiz cepat: jengkal tangan budak');
+check('1 jengkal budak = 10 cm (diukur bos)', B.JENGKAL === 100);
+check('Kecil ½, Sederhana 1, Besar 2 jengkal', B.PRESETS.map((pr) => `${pr.name} ${pr.span}`).join(', ') === 'Kecil ½ jengkal, Sederhana 1 jengkal, Besar 2 jengkal');
+for (const [i, pr] of B.PRESETS.entries()) {
+  const span = [0.5, 1, 2][i] * B.JENGKAL;
+  check(`${pr.name}: kotak panjang ${span / 10} cm, almari lebar dan tinggi ${span / 10} cm`,
+    pr.kotak.length === span && pr.almari.length === span && pr.almari.height === span);
+  const k = B.buildBox3D(B.presetPatch(pr.id, 'kotak'), THREE);
+  check(`${pr.name}: kotak siap = saiz cepat, ukuran luar`, B.presetOf(k.plan, 'kotak') === pr.id && k.plan.p.measure === 'outside',
+    JSON.stringify(k.plan.closed));
+  check(`${pr.name}: kotak muat A1, tiada amaran goyang atau penjana`, k.plan.fits && !k.plan.tall && !k.plan.clamped.length
+    && !k.box.derived.warnings.length && !k.lid.derived.warnings.length);
+  const a = B.buildAlmari3D({ kind: 'almari', ...B.presetPatch(pr.id, 'almari') }, THREE);
+  check(`${pr.name}: almari siap = saiz cepat, ${pr.almari.drawers} laci`, B.presetOf(a.plan, 'almari') === pr.id && a.plan.drawers === pr.almari.drawers,
+    JSON.stringify(a.plan.closed));
+  check(`${pr.name}: almari muat A1, tiada amaran goyang atau penjana`, a.plan.fits && !a.plan.tall && !a.plan.clamped.length
+    && !a.carcass.derived.warnings.length && !a.drawer.derived.warnings.length);
+}
+check('saiz sendiri: tiada saiz cepat dipilih', B.presetOf(B.planBox({ length: 100, width: 70, height: 50 }), 'kotak') === null);
+check('dalam penutup ikut tinggi semula', B.presetPatch('kecil', 'kotak').lidDepth === null);
 
 console.log('tetapan rosak');
 const junk = B.cleanBox({ measure: 'apa', length: 'besar', lid: 'ya', lidDepth: 99, fillet: -3, colour: 'emas' });

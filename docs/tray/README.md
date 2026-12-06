@@ -191,6 +191,13 @@ Bambu Lab A1.
     STL laci (cetak N kali), atau ZIP; tiada Spiral vase untuk almari.
   - Pandangan 3D: laci masuk, laci ditarik, rumah terlentang + satu laci atas katil A1.
     Mesh disalin sebelum diputar/dianjak: mesh asal ialah yang ditulis ke STL.
+- **Saiz cepat** (bos, 6 Dis 2026): butang Kecil / Sederhana / Besar = ½ / 1 / 2
+  jengkal tangan budak, supaya budak mudah faham. 1 jengkal budak = 10 cm (diukur bos).
+  Jengkal ialah ukuran luar: kotak 5 x 3.5 x 2.5, 10 x 7 x 5, 20 x 14 x 10 cm (ukuran
+  luar, dalam penutup ikut tinggi semula); almari lebar x dalam x tinggi 5 x 4 x 5
+  (2 laci), 10 x 8 x 10 (3 laci), 20 x 10 x 20 cm (4 laci). Setiap saiz dicetak tidak lebih
+  tinggi dari 100 mm, jadi tiada amaran goyang. Pelawat baharu dan tukar Jenis bermula
+  pada Sederhana. `PRESETS`, `presetPatch`, `presetOf` dalam `src/geom/box3d.js`.
 - Ujian: `node scripts/test-box3d.mjs`.
 
 > **Dibuat terus dalam salinan ini**: `src/geom/box3d.js`, `src/box3dMain.js`,
