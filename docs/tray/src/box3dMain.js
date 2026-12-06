@@ -1,5 +1,5 @@
-// Box Maker 3D Print (bos, 6 Disember 2026): kotak asas bertutup untuk dicetak 3D,
-// dinding satu garisan sahaja. Halaman /box3d/ memuatkan fail ini; ia hidup bersama kod
+// Box Maker 3D Print (bos, 6 Disember 2026): kotak asas bertutup, atau almari laci, untuk
+// dicetak 3D, dinding satu garisan sahaja. Halaman /box3d/ memuatkan fail ini; ia hidup bersama kod
 // Tray Organizer kerana jasadnya dibina oleh penjana cetak 3D Tray (geom/box3d.js), dan
 // ia guna galeri "Reka bentuk saya" Tray dengan alatnya sendiri ('box3d').
 //
@@ -7,7 +7,8 @@
 
 import * as THREE from '../vendor/three.module.js';
 import {
-  BOX3D, DEFAULTS, COLOURS, colourOf, cleanBox, planBox, buildBox3D, maxInner, lidDepthFor, stemOf,
+  BOX3D, DEFAULTS, COLOURS, colourOf, cleanBox, buildBox3D, maxInner, lidDepthFor, stemOf,
+  KINDS, ALMARI, ALMARI_DEFAULTS, buildAlmari3D, almariStem,
 } from './geom/box3d.js';
 import { trianglesToStl } from './geom/tray3d.js';
 import { Box3DView } from './box3dView.js';
@@ -16,7 +17,7 @@ import { signedIn } from './cloud.js';
 import { makeZip } from '../../puzzle/src/zip.js';
 
 const UNTITLED = 'Kotak 3D tanpa nama';
-gallery.useTool('box3d', UNTITLED, 'Yang disimpan ialah tetapannya - saiz, penutup, bucu dan warna - bukan fail STL. '
+gallery.useTool('box3d', UNTITLED, 'Yang disimpan ialah tetapannya - jenis, saiz, penutup atau laci, bucu dan warna - bukan fail STL. '
   + 'Jadi reka bentuk lama masih boleh diedit, dan sentiasa dibina dengan versi alat yang terkini.');
 
 const KEY = 'sifulaser.box3d.v1';
@@ -91,23 +92,34 @@ try {
   els.hint.classList.add('show');
 }
 
+const almari = () => state.params.kind === 'almari';
+const POSE_LABELS = {
+  kotak: { tutup: 'Bertutup', buka: 'Terbuka', katil: 'Atas katil A1' },
+  almari: { tutup: 'Laci masuk', buka: 'Laci ditarik', katil: 'Atas katil A1' },
+};
+
 /** Bina semula jasad dan lukis semula semuanya. */
 function refresh() {
-  built = buildBox3D(state.params, THREE);
+  built = almari() ? buildAlmari3D(state.params, THREE) : buildBox3D(state.params, THREE);
   if (view) view.build(built, { colour: colourOf(state.params.colour).hex, pose: state.pose, bed: BOX3D.bed });
   for (const btn of els.views.querySelectorAll('[data-pose]')) {
     btn.setAttribute('aria-selected', String(btn.dataset.pose === state.pose));
+    btn.textContent = POSE_LABELS[state.params.kind][btn.dataset.pose];
   }
   renderPanel();
   const { plan } = built;
   // Muat sekali atas satu katil, sebelah-menyebelah? Kalau tidak, satu bahagian satu plate.
-  const together = !plan.lid || (plan.box.length + 12 + plan.lid.length <= BOX3D.bed
-    && Math.max(plan.box.width, plan.lid.width) <= BOX3D.bed);
+  const [first, second] = almari() ? [plan.carcass, plan.drawer] : [plan.box, plan.lid];
+  const together = !second || (first.length + 12 + second.length <= BOX3D.bed
+    && Math.max(first.width, second.width) <= BOX3D.bed);
+  const what = almari() ? 'rumah almari terlentang dan satu laci' : 'kotak dan penutup';
   els.hint.textContent = state.pose === 'katil'
     ? `Atas katil A1 ${BOX3D.bed} x ${BOX3D.bed} mm: ${together
-      ? 'kotak dan penutup seperti dicetak, bukaan ke atas'
-      : 'tak muat sekali, cetak kotak dan penutup berasingan (satu bahagian satu plate)'}`
-    : `Kotak siap ${mm3(plan.closed)} · ruang dalam ${mm3(plan.inner)} · seret untuk pusing`;
+      ? `${what} seperti dicetak, bukaan ke atas`
+      : `tak muat sekali, cetak ${what} berasingan (satu bahagian satu plate)`}`
+    : almari()
+      ? `Almari ${mm3(plan.closed)} · ${plan.drawers} laci, ruang ${r1(plan.bay.width)} x ${r1(plan.bay.height)} mm setiap satu · seret untuk pusing`
+      : `Kotak siap ${mm3(plan.closed)} · ruang dalam ${mm3(plan.inner)} · seret untuk pusing`;
   els.hint.classList.add('show');
   persist();
 }
@@ -120,7 +132,7 @@ function set(patch) {
 // ---- panel -----------------------------------------------------------------------------
 
 /** Medan nombor: tulis bila selesai (change), bukan setiap ketukan. */
-function numField(label, value, { min, max, step = 1, onSet, hint }) {
+function numField(label, value, { min, max, step = 1, onSet, hint, unit = 'mm' }) {
   const input = h('input', {
     type: 'number', min, max, step, inputmode: 'decimal', value: r1(value),
   });
@@ -134,26 +146,65 @@ function numField(label, value, { min, max, step = 1, onSet, hint }) {
   });
   return h('div', { class: 'field' },
     h('label', { text: label }),
-    h('div', { class: 'num' }, input, h('span', { class: 'unit', text: 'mm' })),
+    h('div', { class: 'num' }, input, h('span', { class: 'unit', text: unit })),
     hint ? h('p', { class: 'hint', text: hint }) : null);
 }
+
+const seg = (options, current, onPick) => h('div', { class: 'seg', role: 'group' },
+  options.map(([id, label]) => h('button', {
+    type: 'button', 'aria-pressed': String(current === id), onclick: () => { if (current !== id) onPick(id); },
+  }, label)));
+const NAMES = {
+  length: 'panjang', width: 'lebar', height: 'tinggi', drawers: 'bilangan laci',
+};
 
 function renderPanel() {
   const root = els.inspector;
   const scroll = root.scrollTop;
   const p = state.params;
+  root.replaceChildren(
+    h('h2', { class: 'insp-title', text: 'Box Maker 3D Print' }),
+    group('Jenis',
+      seg(KINDS.map((k) => [k.id, k.name]), p.kind, (id) => {
+        // Saiz permulaan setiap jenis: kotak 100 x 70 x 50 ruang dalam, almari 120 x 100 x 120 luar.
+        set(id === 'almari'
+          ? { kind: 'almari', ...ALMARI_DEFAULTS }
+          : { kind: 'kotak', measure: DEFAULTS.measure, length: DEFAULTS.length, width: DEFAULTS.width, height: DEFAULTS.height });
+      }),
+      h('p', { class: 'hint', text: almari()
+        ? 'Almari kecil dengan laci yang ditarik keluar. Rumah dicetak terlentang, setiap laci dicetak bukaan ke atas.'
+        : 'Kotak dengan penutup sarung.' })),
+    ...(almari() ? almariGroups() : kotakGroups()),
+    group('Warna (preview sahaja)',
+      h('div', { class: 'row', style: 'flex-wrap:wrap' }, COLOURS.map((c) => h('button', {
+        type: 'button',
+        class: 'swatch',
+        title: c.name,
+        'aria-label': c.name,
+        'aria-pressed': String(p.colour === c.id),
+        style: `background:${c.hex};width:28px;height:28px;cursor:pointer;${p.colour === c.id ? 'outline:2px solid var(--accent);outline-offset:2px;' : ''}`,
+        onclick: () => set({ colour: c.id }),
+      })))),
+  );
+  root.scrollTop = scroll;
+}
+
+const wallGroup = (rows, tallText) => group('Dinding satu garisan',
+  stat('Dinding', `${BOX3D.wallT} mm, satu garisan nozzle 0.4`),
+  stat('Lantai', `${BOX3D.floorT} mm, 4 lapisan 0.2`),
+  ...rows,
+  stat('Berat PLA', `~${Math.max(1, Math.round(built.grams))} g`),
+  tallText ? h('p', { class: 'warn', text: tallText }) : null,
+  h('p', { class: 'hint', text: 'Macam Super jimat di Tray Organizer: paling ringan dan paling laju dicetak, '
+    + 'untuk barang ringan. Dinding nipis dan lentur.' }));
+
+function kotakGroups() {
+  const p = state.params;
   const { plan } = built;
   const inside = p.measure === 'inside';
   const max = maxInner(p.lid);
   const shown = inside ? plan.inner : plan.closed;
-  const seg = (options, current, onPick) => h('div', { class: 'seg', role: 'group' },
-    options.map(([id, label]) => h('button', {
-      type: 'button', 'aria-pressed': String(current === id), onclick: () => { if (current !== id) onPick(id); },
-    }, label)));
-  const names = { length: 'panjang', width: 'lebar', height: 'tinggi' };
-
-  root.replaceChildren(
-    h('h2', { class: 'insp-title', text: 'Box Maker 3D Print' }),
+  return [
     group('Saiz',
       seg([['inside', 'Ukuran dalam'], ['outside', 'Ukuran luar']], p.measure, (id) => {
         // Kekalkan kotak yang sama, cuma cara membacanya bertukar.
@@ -168,7 +219,7 @@ function renderPanel() {
         { min: 1, max: BOX3D.bed, step: 1, onSet: (v) => set({ [k]: v }) },
       )),
       plan.clamped.length
-        ? h('p', { class: 'warn', text: `Dihadkan supaya muat Bambu Lab A1: ${plan.clamped.map((k) => names[k]).join(', ')}.` })
+        ? h('p', { class: 'warn', text: `Dihadkan supaya muat Bambu Lab A1: ${plan.clamped.map((k) => NAMES[k]).join(', ')}.` })
         : null,
       h('p', { class: 'hint', text: `Paling besar: kotak siap ${BOX3D.bed} x ${BOX3D.bed} x ${BOX3D.bed} mm, saiz katil `
         + `Bambu Lab A1 (ruang dalam ${max.length} x ${max.width} x ${max.height} mm). Paling kecil ${BOX3D.minInner} mm ruang dalam.` }),
@@ -195,29 +246,37 @@ function renderPanel() {
         min: 0, max: BOX3D.filletMax, step: 0.5, onSet: (v) => set({ fillet: v }),
         hint: 'Bucu bulat lebih kuat dan lebih kemas dicetak. 0 = bucu tajam.',
       })),
-    group('Dinding satu garisan',
-      stat('Dinding', `${BOX3D.wallT} mm, satu garisan nozzle 0.4`),
-      stat('Lantai', `${BOX3D.floorT} mm, 4 lapisan 0.2`),
-      stat('Kotak (dicetak)', mm3(plan.box)),
-      stat('Berat PLA', `~${Math.max(1, Math.round(built.grams))} g`),
-      plan.tall
-        ? h('p', { class: 'warn', text: `Dinding ${BOX3D.wallT} mm setinggi ${r1(plan.box.height)} mm boleh bergoyang semasa dicetak. `
-          + 'Cetak perlahan, atau rendahkan kotak.' })
+    wallGroup([stat('Kotak (dicetak)', mm3(plan.box))], plan.tall
+      ? `Dinding ${BOX3D.wallT} mm setinggi ${r1(plan.box.height)} mm boleh bergoyang semasa dicetak. Cetak perlahan, atau rendahkan kotak.`
+      : ''),
+  ];
+}
+
+function almariGroups() {
+  const { plan } = built;
+  return [
+    group('Saiz almari (luar)',
+      numField('Lebar', plan.closed.length, { min: ALMARI.min, max: BOX3D.bed, onSet: (v) => set({ length: v }) }),
+      numField('Tinggi', plan.closed.height, { min: ALMARI.min, max: BOX3D.bed, onSet: (v) => set({ height: v }) }),
+      numField('Dalam', plan.closed.width, { min: ALMARI.min, max: BOX3D.bed, onSet: (v) => set({ width: v }) }),
+      plan.clamped.length
+        ? h('p', { class: 'warn', text: `Dihadkan: ${plan.clamped.map((k) => NAMES[k]).join(', ')}`
+          + `${plan.clamped.includes('drawers') ? ` (setiap laci perlu sekurang-kurangnya ${ALMARI.bayMin} mm tinggi)` : ''}.` })
         : null,
-      h('p', { class: 'hint', text: 'Macam Super jimat di Tray Organizer: paling ringan dan paling laju dicetak, '
-        + 'untuk barang ringan. Dinding nipis dan lentur.' })),
-    group('Warna (preview sahaja)',
-      h('div', { class: 'row', style: 'flex-wrap:wrap' }, COLOURS.map((c) => h('button', {
-        type: 'button',
-        class: 'swatch',
-        title: c.name,
-        'aria-label': c.name,
-        'aria-pressed': String(p.colour === c.id),
-        style: `background:${c.hex};width:28px;height:28px;cursor:pointer;${p.colour === c.id ? 'outline:2px solid var(--accent);outline-offset:2px;' : ''}`,
-        onclick: () => set({ colour: c.id }),
-      })))),
-  );
-  root.scrollTop = scroll;
+      h('p', { class: 'hint', text: `Paling besar ${BOX3D.bed} x ${BOX3D.bed} x ${BOX3D.bed} mm, saiz katil Bambu Lab A1. `
+        + `Paling kecil ${ALMARI.min} mm.` })),
+    group('Laci',
+      numField('Bilangan laci', plan.drawers, {
+        min: 1, max: ALMARI.drawersMax, step: 1, unit: 'laci', onSet: (v) => set({ drawers: Math.round(v) }),
+      }),
+      stat('Ruang setiap laci', `${r1(plan.bay.width)} x ${r1(plan.bay.height)} mm, dalam ${r1(plan.bay.depth)} mm`),
+      stat('Laci (dicetak)', mm3(plan.drawer)),
+      h('p', { class: 'hint', text: `Laci longgar ${ALMARI.clear} mm setiap sisi dan di atas, duduk atas para. `
+        + `Pemegang: sirip menegak ${ALMARI.fin.thick} mm di tengah depan, keluar ${ALMARI.fin.out} mm, dicetak tanpa sokongan.` })),
+    wallGroup([stat('Rumah (dicetak terlentang)', mm3(plan.carcass))], plan.tall
+      ? `Almari sedalam ${r1(plan.closed.width)} mm: rumah dicetak terlentang, jadi dinding ${BOX3D.wallT} mm setinggi itu boleh bergoyang. Cetak perlahan.`
+      : ''),
+  ];
 }
 
 // ---- bar atas ----------------------------------------------------------------------------
@@ -249,12 +308,16 @@ function saveBlob(name, data, type) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-const stl = (part, which) => {
+/** Satu bahagian sebagai fail STL: 'box', 'lid', 'rumah' (almari) atau 'laci'. */
+const stl = (which) => {
   const { plan } = built;
-  const o = which === 'lid' ? plan.lid : plan.box;
+  const part = { box: built.box, lid: built.lid, rumah: built.carcass, laci: built.drawer }[which];
+  const o = { box: plan.box, lid: plan.lid, rumah: plan.carcass, laci: plan.drawer }[which];
+  const word = { box: 'kotak', lid: 'penutup', rumah: 'rumah', laci: 'laci' }[which];
+  const stem = almari() ? almariStem(plan) : stemOf(plan);
   return {
-    name: `${stemOf(plan)}-${which === 'lid' ? 'penutup' : 'kotak'}.stl`,
-    data: new Uint8Array(trianglesToStl(part.mesh, `SifuLaser Box 3D ${which === 'lid' ? 'penutup' : 'kotak'} ${r1(o.length)}x${r1(o.width)}x${r1(o.height)}`)),
+    name: `${stem}-${word}.stl`,
+    data: new Uint8Array(trianglesToStl(part.mesh, `SifuLaser Box 3D ${word} ${r1(o.length)}x${r1(o.width)}x${r1(o.height)}`)),
   };
 };
 
@@ -270,7 +333,16 @@ async function branded(file) {
 }
 
 function openExport() {
-  const { plan, box, lid } = built;
+  const { plan } = built;
+  const parts = almari()
+    ? [
+      ['rumah', 'Rumah almari', `${mm3(plan.carcass)}, dicetak terlentang: belakang di katil, bukaan ke atas`],
+      ['laci', `Laci (cetak ${plan.drawers} kali)`, `${mm3(plan.drawer)}, dicetak bukaan ke atas, pemegang sirip di depan`],
+    ]
+    : [
+      ['box', 'Kotak', `${mm3(plan.box)}, dicetak bukaan ke atas`],
+      ...(plan.lid ? [['lid', 'Penutup', `${mm3(plan.lid)}, dicetak terbalik (atas penutup di katil)`]] : []),
+    ];
   const dlg = els.exportDlg;
   const savedLine = h('p', { class: 'note', hidden: true });
   const fileRow = (title, text, make) => h('div', { class: 'row', style: 'justify-content:space-between;gap:12px' },
@@ -286,11 +358,14 @@ function openExport() {
     }, 'STL'));
   dlg.replaceChildren(h('div', { class: 'dlg-body' },
     h('h2', { text: 'Download STL' }),
-    fileRow('Kotak', `${mm3(plan.box)}, dicetak bukaan ke atas`, () => stl(box, 'box')),
-    lid ? fileRow('Penutup', `${mm3(plan.lid)}, dicetak terbalik (atas penutup di katil)`, () => stl(lid, 'lid')) : null,
-    h('p', { class: 'muted', text: `Dinding ${BOX3D.wallT} mm satu garisan, lantai ${BOX3D.floorT} mm. Dalam Bambu Studio: `
-      + 'paling laju dengan "Spiral vase" (Others > Spiral vase), satu bahagian satu plate. Atau cetak biasa dengan '
-      + 'Wall generator: Arachne dan Wall loops 1. Tiada sokongan diperlukan.' }),
+    parts.map(([which, title, text]) => fileRow(title, text, () => stl(which))),
+    h('p', { class: 'muted', text: almari()
+      ? `Dinding ${BOX3D.wallT} mm satu garisan, belakang dan lantai ${BOX3D.floorT} mm. Dalam Bambu Studio: Wall generator `
+        + 'Arachne dan Wall loops 1 (bukan Spiral vase: rumah ada para, dan laci ada sirip). Tiada sokongan diperlukan. '
+        + `Cetak laci ${plan.drawers} kali.`
+      : `Dinding ${BOX3D.wallT} mm satu garisan, lantai ${BOX3D.floorT} mm. Dalam Bambu Studio: `
+        + 'paling laju dengan "Spiral vase" (Others > Spiral vase), satu bahagian satu plate. Atau cetak biasa dengan '
+        + 'Wall generator: Arachne dan Wall loops 1. Tiada sokongan diperlukan.' }),
     savedLine,
     h('div', { class: 'dlg-actions' },
       h('button', { type: 'button', class: 'ghost', onclick: () => dlg.close() }, 'Tutup'),
@@ -298,12 +373,12 @@ function openExport() {
         type: 'button',
         class: 'primary',
         onclick: async () => {
-          const files = [await branded(stl(box, 'box'))];
-          if (lid) files.push(await branded(stl(lid, 'lid')));
-          saveBlob(`${stemOf(plan)}.zip`, makeZip(files), 'application/zip');
+          const files = [];
+          for (const [which] of parts) files.push(await branded(stl(which)));
+          saveBlob(`${almari() ? almariStem(plan) : stemOf(plan)}.zip`, makeZip(files), 'application/zip');
           saveAfterExport(savedLine);
         },
-      }, lid ? 'Download kedua-dua (ZIP)' : 'Download (ZIP)'))));
+      }, parts.length > 1 ? 'Download kedua-dua (ZIP)' : 'Download (ZIP)'))));
   dlg.showModal();
   saveAfterExport(savedLine);
 }
@@ -315,6 +390,15 @@ const galleryStore = {
   name: () => state.name,
   params: () => {
     const { plan } = built;
+    if (almari()) {
+      return {
+        length: plan.closed.length,
+        width: plan.closed.width,
+        height: plan.closed.height,
+        drawers: plan.drawers,
+        grams: Math.round(built.grams),
+      };
+    }
     return {
       innerLength: plan.inner.length,
       innerWidth: plan.inner.width,
@@ -326,7 +410,7 @@ const galleryStore = {
       grams: Math.round(built.grams),
     };
   },
-  material: () => `PLA, dinding ${BOX3D.wallT} mm`,
+  material: () => `PLA, dinding ${BOX3D.wallT} mm${almari() ? ', almari laci' : ''}`,
   extra: () => ({ box3d: cleanBox(state.params), pose: state.pose }),
   rename: (name) => {
     state.name = name;
@@ -379,14 +463,19 @@ for (const [btn, dlg, fill] of [['#saveBtn', '#saveDlg', fillSaveDialog], ['#fil
 // ---- bantuan -----------------------------------------------------------------------------
 
 $('#helpBtn').addEventListener('click', () => {
-  const steps = [
+  const steps = almari() ? [
+    ['Download STL', `Butang Export: STL rumah almari dan STL laci (cetak ${built.plan.drawers} kali), atau kedua-dua dalam ZIP.`],
+    ['Cetak rumah', 'Terlentang seperti dalam STL: belakang di katil, bukaan depan ke atas. Para antara laci jadi dinding, jadi tiada sokongan.'],
+    ['Cetak laci', 'Bukaan ke atas, sirip pemegang di depan. Wall generator Arachne, Wall loops 1. Bukan Spiral vase.'],
+    ['Pasang', `Dirikan rumah, masukkan laci dengan sirip di depan. Longgar ${ALMARI.clear} mm setiap sisi.`],
+  ] : [
     ['Download STL', 'Butang Export: STL kotak dan STL penutup, atau kedua-dua dalam ZIP.'],
     ['Buka dalam Bambu Studio', 'Satu bahagian satu plate. Kedua-duanya sudah menghadap betul: kotak bukaan ke atas, penutup terbalik (atasnya di katil).'],
     ['Pilih cara cetak', 'Paling laju: Others > Spiral vase (dinding satu garisan berterusan). Atau biasa: Wall generator Arachne, Wall loops 1. Tiada sokongan.'],
     ['Pasang penutup', `Terbalikkan penutup dan sarungkan dari atas. Longgar ${BOX3D.clear} mm setiap sisi; kalau terlalu ketat atau longgar, beritahu kami jenis filamen anda.`],
   ];
   els.helpDlg.replaceChildren(h('div', { class: 'dlg-body' },
-    h('h2', { text: 'Cara cetak kotak' }),
+    h('h2', { text: almari() ? 'Cara cetak almari laci' : 'Cara cetak kotak' }),
     h('ol', { class: 'steps' }, steps.map(([main, note]) => h('li', {}, main, h('span', { text: ` ${note}` })))),
     h('div', { class: 'dlg-actions' }, h('button', { type: 'button', class: 'primary', onclick: () => els.helpDlg.close() }, 'Faham'))));
   els.helpDlg.showModal();

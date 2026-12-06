@@ -1,7 +1,7 @@
 // Pandangan 3D Box Maker 3D Print (bos, 6 Disember 2026): kotak dan penutupnya daripada
 // mesh yang SAMA yang ditulis ke STL, jadi apa di skrin ialah apa yang dicetak.
 //
-// Tiga cara melihat:
+// Tiga cara melihat (almari laci: laci masuk, laci ditarik, rumah terlentang + satu laci):
 //   tutup  - kotak siap, penutup terpasang
 //   buka   - penutup diangkat di atas kotak, terbalik seperti dipasang
 //   katil  - kedua-duanya seperti dicetak, bukaan ke atas, atas katil Bambu Lab A1
@@ -14,9 +14,11 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 
 const GAP = 12;   // antara kotak dan penutup atas katil, mm
 
+// Salinan: translate/rotate BufferGeometry menulis terus ke tatasusunannya, dan mesh
+// asal ialah yang ditulis ke STL (dan satu mesh laci dipakai untuk setiap laci).
 function geometryOf(mesh, L, W) {
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(mesh, 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(mesh.slice(), 3));
   geo.translate(-L / 2, -W / 2, 0);
   geo.computeVertexNormals();
   return geo;
@@ -103,6 +105,10 @@ export class Box3DView {
    */
   build(built, o) {
     this.clear();
+    if (built.kind === 'almari') {
+      this.buildAlmari(built, o);
+      return;
+    }
     const { plan } = built;
     const mat = () => new THREE.MeshStandardMaterial({ color: o.colour, roughness: 0.55, metalness: 0, side: THREE.DoubleSide });
     const add = (geo) => {
@@ -130,21 +136,82 @@ export class Box3DView {
         lidMesh.position.z = B.height + 0.8 + lift;
       }
     }
-    if (o.pose === 'katil') {
-      // Katil A1, 256 x 256: segi empat nipis di lantai.
-      const bed = o.bed || 256;
-      const pts = [[-bed / 2, -bed / 2], [bed / 2, -bed / 2], [bed / 2, bed / 2], [-bed / 2, bed / 2], [-bed / 2, -bed / 2]]
-        .map(([x, y]) => new THREE.Vector3(x, y, 0.05));
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x2f7d4f }));
-      this.root.add(line);
-      const plate = new THREE.Mesh(new THREE.PlaneGeometry(bed, bed), new THREE.MeshBasicMaterial({
-        color: 0x2f7d4f, transparent: true, opacity: 0.06, depthWrite: false,
-      }));
-      plate.position.z = 0.02;
-      this.root.add(plate);
-    }
+    // Katil A1, 256 x 256: segi empat nipis di lantai.
+    if (o.pose === 'katil') this.bedOutline(o.bed || 256);
 
-    // Cahaya dan bayang ikut saiz; kamera dibingkai semula bila saiz atau cara berubah.
+    this.finish(JSON.stringify([B.length, B.width, B.height, plan.lid?.height ?? 0, o.pose]));
+  }
+
+  /**
+   * Almari laci (bos, 6 Dis 2026). Berdiri: depan menghadap kamera (-y), laci masuk
+   * ('tutup') atau sebahagian ditarik ('buka'). 'katil': rumah terlentang seperti dicetak
+   * dan satu laci di sebelahnya.
+   */
+  buildAlmari(built, o) {
+    const { plan } = built;
+    const C = plan.carcass;      // x lebar, y tinggi almari, z dalam (seperti dicetak)
+    const Dr = plan.drawer;
+    const mat = () => new THREE.MeshStandardMaterial({ color: o.colour, roughness: 0.55, metalness: 0, side: THREE.DoubleSide });
+    const add = (geo) => {
+      const m = new THREE.Mesh(geo, mat());
+      m.castShadow = true;
+      m.receiveShadow = true;
+      this.root.add(m);
+      return m;
+    };
+    const raw = (mesh) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(mesh.slice(), 3));   // salinan, lihat geometryOf
+      return geo;
+    };
+    if (o.pose === 'katil') {
+      // Seperti dicetak: rumah terlentang (belakang di katil), satu laci bukaan ke atas.
+      const span = C.length + GAP + Dr.length;
+      const house = raw(built.carcass.mesh);
+      house.translate(-span / 2, -C.width / 2, 0);
+      house.computeVertexNormals();
+      add(house);
+      const one = raw(built.drawer.mesh);
+      one.translate(span / 2 - Dr.length, -Dr.width / 2, 0);
+      one.computeVertexNormals();
+      add(one);
+      this.bedOutline(o.bed || 256);
+    } else {
+      // Berdiri: (x, y, z) dicetak -> (x, -z, y), kemudian depan di -D/2.
+      const house = raw(built.carcass.mesh);
+      house.translate(-C.length / 2, 0, 0);
+      house.rotateX(Math.PI / 2);
+      house.translate(0, C.height / 2, 0);
+      house.computeVertexNormals();
+      add(house);
+      const cells = built.carcass.derived.cells;
+      const n = cells.length;
+      cells.forEach((cell, i) => {
+        const pull = o.pose === 'buka'
+          ? Dr.width * (i === n - 1 ? 0.55 : (n > 2 && i === Math.floor((n - 1) / 2)) ? 0.25 : 0)
+          : 0;
+        const geo = raw(built.drawer.mesh);
+        geo.translate(cell.x + (cell.w - Dr.length) / 2 - C.length / 2, -C.height / 2 - pull, cell.y);
+        geo.computeVertexNormals();
+        add(geo);
+      });
+    }
+    this.finish(JSON.stringify(['almari', C.length, C.width, C.height, plan.drawers, o.pose]));
+  }
+
+  bedOutline(bed) {
+    const pts = [[-bed / 2, -bed / 2], [bed / 2, -bed / 2], [bed / 2, bed / 2], [-bed / 2, bed / 2], [-bed / 2, -bed / 2]]
+      .map(([x, y]) => new THREE.Vector3(x, y, 0.05));
+    this.root.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x2f7d4f })));
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(bed, bed), new THREE.MeshBasicMaterial({
+      color: 0x2f7d4f, transparent: true, opacity: 0.06, depthWrite: false,
+    }));
+    plate.position.z = 0.02;
+    this.root.add(plate);
+  }
+
+  /** Cahaya dan bayang ikut saiz; kamera dibingkai semula bila saiz atau cara berubah. */
+  finish(fitKey) {
     const box = new THREE.Box3().setFromObject(this.root);
     const size = box.getSize(new THREE.Vector3());
     const reach = Math.max(size.x, size.y, size.z, 60);
@@ -154,7 +221,6 @@ export class Box3DView {
     Object.assign(this.key.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: reach * 8 });
     this.key.shadow.camera.updateProjectionMatrix();
     this.bounds = box;
-    const fitKey = JSON.stringify([B.length, B.width, B.height, plan.lid?.height ?? 0, o.pose]);
     if (fitKey !== this.fitKey) {
       this.fitKey = fitKey;
       this.frame();

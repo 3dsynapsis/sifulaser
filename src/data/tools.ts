@@ -212,11 +212,12 @@ export const TOOLS: ToolEntry[] = [
     // Bos, 6 Dis 2026: kotak asas bertutup untuk CETAK 3D, dinding satu garisan
     // (konsep Super jimat Tray Organizer), penutup sarung, paling besar saiz katil
     // Bambu Lab A1 256 x 256 x 256. Kod dalam docs/tray (penjana cetak 3D Tray).
+    // Bos, 6 Dis 2026: "masukkan option untuk box almari laci juga".
     // FOTO 3D, 6 Disember 2026: `node scripts/tile-shots.mjs docs/images/tools box3d`.
     title: 'Box Maker 3D Print',
-    shortDescription: 'Kotak bertutup untuk 3D print.',
+    shortDescription: 'Kotak bertutup dan almari laci untuk 3D print.',
     description:
-      'Reka kotak bertutup untuk 3D printer - taip saiz, dapat STL kotak dan penutup sarung dengan dinding satu garisan 0.45 mm (paling jimat filamen), muat Bambu Lab A1 sehingga 256 x 256 x 256 mm.',
+      'Reka kotak bertutup atau almari laci kecil untuk 3D printer - taip saiz, dapat STL kotak dan penutup sarung, atau rumah almari dan laci, dengan dinding satu garisan 0.45 mm (paling jimat filamen), muat Bambu Lab A1 sehingga 256 x 256 x 256 mm.',
     href: '#/box3d',
     group: 'idea',
     variant: 'art',
@@ -237,6 +238,10 @@ export const TOOLS: ToolEntry[] = [
       'jimat',
       'filamen',
       'pla',
+      'almari',
+      'laci',
+      'drawer',
+      'almari laci',
     ],
     Icon: Package,
   },

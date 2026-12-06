@@ -8,6 +8,8 @@
 //   * paling besar saiz Bambu Lab A1: kotak siap bertutup <= 256 x 256 x 256 mm.
 //   * jasad kotak dan penutup: satu cangkerang manifold setiap satu, STL sah.
 //   * tetapan rosak jatuh ke lalai.
+//   * almari laci: rumah terlentang (dulang berbaris), laci muat ruangnya dengan
+//     kelonggaran, laci dikurangkan bila ruang < 15 mm, saiz paling besar 256.
 
 import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -100,10 +102,85 @@ const n = new DataView(stl.buffer).getUint32(80, true);
 check('STL binari sah: 84 + 50 x segitiga', stl.length === 84 + 50 * n && n === built.box.mesh.length / 9);
 check('nama fail ikut ruang dalam', B.stemOf(built.plan) === 'kotak-100x70x50');
 
+// Setiap tepi dikongsi tepat dua segitiga: cangkerang tertutup. Mesh laci ialah dua
+// cangkerang (laci + sirip), masing-masing tertutup, jadi ujian yang sama berlaku.
+const openEdges = (m) => {
+  const key = (i) => `${m[i].toFixed(4)},${m[i + 1].toFixed(4)},${m[i + 2].toFixed(4)}`;
+  const edges = new Map();
+  for (let t = 0; t < m.length; t += 9) {
+    const v = [key(t), key(t + 3), key(t + 6)];
+    for (let k = 0; k < 3; k++) {
+      const a = v[k];
+      const c = v[(k + 1) % 3];
+      const e = a < c ? `${a}|${c}` : `${c}|${a}`;
+      edges.set(e, (edges.get(e) || 0) + 1);
+    }
+  }
+  return [...edges.values()].filter((x) => x !== 2).length;
+};
+const bounds = (m) => {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < m.length; i += 3) {
+    for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], m[i + a]); hi[a] = Math.max(hi[a], m[i + a]); }
+  }
+  return { lo, hi };
+};
+
+console.log('almari laci: saiz');
+const A = B.planAlmari({ kind: 'almari', ...B.ALMARI_DEFAULTS });
+check('lalai 120 x 100 x 120, 3 laci', A.closed.length === 120 && A.closed.width === 100 && A.closed.height === 120 && A.drawers === 3);
+check('rumah dicetak terlentang: 120 lebar x 120 tinggi, 100 dalam (z)', A.carcass.length === 120 && A.carcass.width === 120 && A.carcass.height === 100);
+check('ruang laci 119.1 x 39.4, dalam 99.2', A.bay.width === 119.1 && A.bay.height === 39.4 && A.bay.depth === 99.2, JSON.stringify(A.bay));
+check('laci 118.5 x 98.7 x 39.1', A.drawer.length === 118.5 && A.drawer.width === 98.7 && A.drawer.height === 39.1, JSON.stringify(A.drawer));
+check('laci longgar 0.3 setiap sisi', near(A.drawer.length + 2 * B.ALMARI.clear, A.bay.width));
+check('laci longgar 0.3 di atas', near(A.drawer.height + B.ALMARI.clear, A.bay.height));
+check('laci 0.5 dari belakang', near(A.drawer.width + B.ALMARI.backGap, A.bay.depth));
+check('para + dinding + ruang = tinggi almari', near(A.drawers * A.bay.height + (A.drawers + 1) * 0.45, A.closed.height, 0.02));
+const low = B.planAlmari({ kind: 'almari', length: 100, width: 80, height: 40, drawers: 8 });
+check('almari 40 mm: 8 laci dikurangkan ke 2 (ruang >= 15 mm)', low.drawers === 2 && low.bay.height >= 15 && low.clamped.includes('drawers'),
+  JSON.stringify({ n: low.drawers, bay: low.bay }));
+check('8 laci muat dalam almari 160 mm', B.planAlmari({ kind: 'almari', height: 160, drawers: 8 }).drawers === 8);
+const huge = B.planAlmari({ kind: 'almari', length: 999, width: 999, height: 999, drawers: 3 });
+check('paling besar 256 x 256 x 256 (katil A1)', huge.closed.length === 256 && huge.closed.width === 256 && huge.closed.height === 256 && huge.fits,
+  JSON.stringify(huge.closed));
+check('ditanda: lebar, dalam, tinggi dihadkan', huge.clamped.join() === 'length,width,height');
+check('paling kecil 40 mm', B.planAlmari({ kind: 'almari', length: 5, width: 5, height: 5 }).closed.length === 40);
+check('nama fail almari-120x100x120-3laci', B.almariStem(A) === 'almari-120x100x120-3laci');
+
+console.log('almari laci: jasad');
+for (const raw of [{ ...B.ALMARI_DEFAULTS }, { length: 40, width: 40, height: 40, drawers: 1 }, { length: 256, width: 256, height: 256, drawers: 8 }, { length: 90, width: 60, height: 200, drawers: 5 }]) {
+  const built = B.buildAlmari3D({ kind: 'almari', ...raw }, THREE);
+  const { plan: P } = built;
+  const label = `almari ${P.closed.length}x${P.closed.width}x${P.closed.height} ${P.drawers} laci`;
+  check(`${label}: rumah satu cangkerang manifold`, openEdges(built.carcass.mesh) === 0);
+  check(`${label}: laci + sirip cangkerang tertutup`, openEdges(built.drawer.mesh) === 0);
+  const c = bounds(built.carcass.mesh);
+  check(`${label}: rumah terlentang ${P.carcass.length} x ${P.carcass.width} x ${P.carcass.height}`,
+    near(c.hi[0] - c.lo[0], P.carcass.length, 0.01) && near(c.hi[1] - c.lo[1], P.carcass.width, 0.01)
+    && near(c.hi[2], P.carcass.height, 0.01) && near(c.lo[2], 0, 1e-6));
+  const cells = built.carcass.derived.cells;
+  check(`${label}: ${P.drawers} ruang, setiap satu ${P.bay.width} x ${P.bay.height}`, cells.length === P.drawers
+    && cells.every((k) => near(k.w, P.bay.width, 0.02) && near(k.h, P.bay.height, 0.02)), JSON.stringify(cells.map((k) => [k.w, k.h])));
+  const d = bounds(built.drawer.mesh);
+  check(`${label}: laci dari katil, sirip keluar ${B.ALMARI.fin.out} mm di depan`,
+    near(d.lo[2], 0, 1e-6) && near(d.hi[2], P.drawer.height, 0.01) && near(d.lo[1], -B.ALMARI.fin.out, 0.01)
+    && near(d.hi[1], P.drawer.width, 0.01) && near(d.hi[0] - d.lo[0], P.drawer.length, 0.01));
+  check(`${label}: tiada amaran penjana`, built.carcass.derived.warnings.length === 0 && built.drawer.derived.warnings.length === 0,
+    JSON.stringify([built.carcass.derived.warnings, built.drawer.derived.warnings]));
+  check(`${label}: dinding satu garisan`, built.carcass.params.wallT === 0.45 && built.drawer.params.wallT === 0.45);
+}
+const alm = B.buildAlmari3D({ kind: 'almari' }, THREE);
+check('berat PLA almari lalai munasabah (40-120 g)', alm.grams > 40 && alm.grams < 120, alm.grams);
+const astl = new Uint8Array(trianglesToStl(alm.drawer.mesh, 'SifuLaser Box 3D laci'));
+check('STL laci sah', astl.length === 84 + 50 * (alm.drawer.mesh.length / 9));
+
 console.log('tetapan rosak');
 const junk = B.cleanBox({ measure: 'apa', length: 'besar', lid: 'ya', lidDepth: 99, fillet: -3, colour: 'emas' });
 check('jatuh ke lalai', junk.measure === 'inside' && junk.length === 100 && junk.lid === true && junk.lidDepth === 40
   && junk.fillet === 0 && junk.colour === 'putih', JSON.stringify(junk));
+check('jenis rosak jatuh ke kotak', B.cleanBox({ kind: 'almari laci' }).kind === 'kotak' && B.cleanBox({ kind: 'almari' }).kind === 'almari');
+check('bilangan laci 1-8', B.cleanBox({ drawers: 0 }).drawers === 1 && B.cleanBox({ drawers: 99 }).drawers === 8 && B.cleanBox({ drawers: 'x' }).drawers === 3);
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 if (fail) process.exit(1);

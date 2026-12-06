@@ -178,6 +178,19 @@ Bambu Lab A1.
 - `src/designs.js`: `TOOL` kini `let`, dengan `useTool(tool, untitled, kept)` macam galeri
   Puzzle, supaya reka bentuk tab ini disimpan sebagai `'box3d'`. Tray sendiri tidak
   berubah.
+- **Almari laci** (bos, 6 Dis 2026, "masukkan option untuk box almari laci juga"):
+  pilihan Jenis kedua. Saiz luar almari (lebar, tinggi, dalam, 40 hingga 256 mm) dan
+  bilangan laci 1 hingga 8.
+  - Rumah dicetak TERLENTANG: belakangnya di katil, bukaan depan ke atas. Jadi ia
+    dulang `buildTray3D` dengan baris sebanyak laci (para = pembahagi), fillet 0 supaya
+    ruang segi empat tepat, dan tiada apa yang tergantung semasa dicetak.
+  - Laci: dulang satu petak, bukaan ke atas, longgar 0.3 mm setiap sisi dan di atas,
+    0.5 mm dari belakang. Pemegang: sirip menegak 2.4 x 6 mm di tengah depan, setinggi
+    laci, jasad sendiri yang masuk 0.2 mm ke dinding depan (slicer mencantumkannya).
+  - Laci dikurangkan kalau ruang setiap satu jadi kurang 15 mm. Export: STL rumah,
+    STL laci (cetak N kali), atau ZIP; tiada Spiral vase untuk almari.
+  - Pandangan 3D: laci masuk, laci ditarik, rumah terlentang + satu laci atas katil A1.
+    Mesh disalin sebelum diputar/dianjak: mesh asal ialah yang ditulis ke STL.
 - Ujian: `node scripts/test-box3d.mjs`.
 
 > **Dibuat terus dalam salinan ini**: `src/geom/box3d.js`, `src/box3dMain.js`,

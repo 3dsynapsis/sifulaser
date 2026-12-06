@@ -29,7 +29,7 @@ export const Box3dPage = () => (
               Box Maker 3D Print
             </h1>
             <p className="truncate text-xs text-muted sm:text-sm">
-              Kotak bertutup untuk 3D print, dinding satu garisan
+              Kotak bertutup dan almari laci untuk 3D print, dinding satu garisan
             </p>
           </div>
         </div>

@@ -39,7 +39,13 @@ export const BOX3D = {
   lidMax: 40,
 };
 
+export const KINDS = [
+  { id: 'kotak', name: 'Kotak bertutup' },
+  { id: 'almari', name: 'Almari laci' },
+];
+
 export const DEFAULTS = {
+  kind: 'kotak',           // 'kotak' bertutup, atau 'almari' laci (bos, 6 Dis 2026)
   measure: 'inside',       // 'inside': ruang untuk barang; 'outside': kotak siap bertutup
   length: 100,
   width: 70,
@@ -48,6 +54,21 @@ export const DEFAULTS = {
   lidDepth: null,          // null: ikut tinggi kotak (lidDepthFor)
   fillet: 4,
   colour: 'putih',
+  drawers: 3,              // almari: bilangan laci
+};
+
+/** Saiz almari laci yang baru dipilih: lebar x dalam x tinggi luar, mm. */
+export const ALMARI_DEFAULTS = { length: 120, width: 100, height: 120, drawers: 3 };
+
+/** Almari laci: had dan kelonggaran. */
+export const ALMARI = {
+  min: 40,                 // setiap ukuran luar paling kecil
+  drawersMax: 8,
+  bayMin: 15,              // tinggi ruang setiap laci paling kecil
+  clear: 0.3,              // laci dalam ruangnya: setiap sisi, dan atas (laci duduk atas para)
+  backGap: 0.5,            // ruang di belakang laci
+  drawerFillet: 3,         // bucu laci dilihat dari atas
+  fin: { thick: 2.4, out: 6, overlap: 0.2 },   // pemegang sirip menegak di depan laci
 };
 
 export const COLOURS = [
@@ -93,6 +114,9 @@ export function cleanBox(raw = {}) {
   p.lidDepth = raw.lidDepth == null || raw.lidDepth === '' ? null : r2(clamp(num(raw.lidDepth, 15), BOX3D.lidMin, BOX3D.lidMax));
   p.fillet = r2(clamp(num(raw.fillet, DEFAULTS.fillet), 0, BOX3D.filletMax));
   p.colour = colourOf(raw.colour).id;
+  p.kind = raw.kind === 'almari' ? 'almari' : 'kotak';
+  const n = Math.round(num(raw.drawers, DEFAULTS.drawers));
+  p.drawers = clamp(Number.isFinite(n) ? n : DEFAULTS.drawers, 1, ALMARI.drawersMax);
   return p;
 }
 
@@ -181,8 +205,124 @@ export function buildBox3D(raw, THREE) {
   const box = buildTray3D(trayInput(plan.box), THREE, { brand: false });
   const lid = plan.lid ? buildTray3D(trayInput(plan.lid), THREE, { brand: false }) : null;
   const grams = box.derived.gramsPLA + (lid ? lid.derived.gramsPLA : 0);
-  return { plan, box, lid, grams };
+  return { kind: 'kotak', plan, box, lid, grams };
 }
 
 /** Nama fail: kotak-100x70x50 (ruang dalam). */
 export const stemOf = (plan) => `kotak-${Math.round(plan.inner.length)}x${Math.round(plan.inner.width)}x${Math.round(plan.inner.height)}`;
+
+// ---- almari laci (bos, 6 Disember 2026: "masukkan option untuk box almari laci juga") ----
+//
+// Rumah almari dicetak TERLENTANG: belakangnya di katil, bukaan depan ke atas. Jadi ia
+// ialah dulang Tray dengan baris sebanyak laci - para antara laci ialah pembahagi - dan
+// tiada apa yang tergantung semasa dicetak. Dinding, para dan belakang satu garisan
+// macam kotak. Bucu rumah tajam (fillet 0): ruang laci mesti segi empat tepat supaya
+// laci segi empat masuk sampai ke bucu.
+//
+// Laci: kotak terbuka satu petak, dicetak bukaan ke atas, longgar ALMARI.clear setiap
+// sisi dan di atas (ia duduk atas para di bawahnya), dan ALMARI.backGap dari belakang.
+// Pemegang: sirip menegak di tengah depan, setinggi laci - dicetak terus dari katil, tiada
+// overhang, dan dipicit dengan dua jari. Sirip ialah jasad kecil sendiri yang masuk
+// ALMARI.fin.overlap ke dalam dinding depan; slicer mencantumkannya.
+
+/** Saiz almari laci: rumah, setiap ruang laci, dan laci. Ukuran luar, mm. */
+export function planAlmari(raw = {}) {
+  const p = cleanBox(raw);
+  const { wallT: t, floorT: f } = BOX3D;
+  const clamped = [];
+  const keep = (v, lo, hi, key) => {
+    const c = r2(clamp(v, lo, hi));
+    if (Math.abs(c - v) > 0.005) clamped.push(key);
+    return c;
+  };
+  const W = keep(p.length, ALMARI.min, BOX3D.bed, 'length');
+  const D = keep(p.width, ALMARI.min, BOX3D.bed, 'width');
+  const H = keep(p.height, ALMARI.min, BOX3D.bed, 'height');
+  // Laci sebanyak yang muat dengan ruang sekurang-kurangnya ALMARI.bayMin setiap satu.
+  const fitN = Math.max(1, Math.floor((H - 2 * t + t) / (ALMARI.bayMin + t)));
+  const n = Math.min(p.drawers, fitN);
+  if (n < p.drawers) clamped.push('drawers');
+  const bayH = r2((H - 2 * t - (n - 1) * t) / n);
+  const bayW = r2(W - 2 * t);
+  const drawer = {
+    length: r2(bayW - 2 * ALMARI.clear),
+    width: r2(D - f - ALMARI.backGap),
+    height: r2(bayH - ALMARI.clear),
+    fillet: ALMARI.drawerFillet,
+  };
+  return {
+    p: { ...p, length: W, width: D, height: H, drawers: n },
+    // Rumah seperti dicetak: x lebar, y tinggi almari, z dalam (belakang di bawah).
+    carcass: { length: W, width: H, height: D },
+    bay: { width: bayW, height: bayH, depth: r2(D - f) },
+    drawer,
+    drawers: n,
+    closed: { length: W, width: D, height: H },
+    clamped,
+    fits: Math.max(W, D, H) <= BOX3D.bed + 1e-6,
+    tall: D > BOX3D.tallWarn,
+  };
+}
+
+/** Segi empat tepat pepejal sebagai segitiga (keluar ke luar), dari (x0,y0,z0) ke (x1,y1,z1). */
+export function boxTriangles(x0, y0, z0, x1, y1, z1) {
+  const v = [
+    [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+    [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1],
+  ];
+  const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+  const out = [];
+  for (const [a, b, c, d] of quads) out.push(...v[a], ...v[b], ...v[c], ...v[a], ...v[c], ...v[d]);
+  return out;
+}
+
+/** Pemegang sirip satu laci, dalam koordinat laci seperti dicetak (depan di y = 0). */
+export function finTriangles(drawer) {
+  const { thick, out, overlap } = ALMARI.fin;
+  const cx = drawer.length / 2;
+  return boxTriangles(cx - thick / 2, -out, 0, cx + thick / 2, overlap, drawer.height);
+}
+
+/**
+ * Jasad almari laci: rumah (terlentang seperti dicetak) dan SATU laci (dicetak sebanyak
+ * bilangan laci). Kedua-duanya hasil buildTray3D; mesh laci termasuk siripnya.
+ * @returns { kind: 'almari', plan, carcass, drawer, grams }
+ */
+export function buildAlmari3D(raw, THREE) {
+  const plan = planAlmari(raw);
+  const carcass = buildTray3D({
+    length: plan.carcass.length,
+    width: plan.carcass.width,
+    height: plan.carcass.height,
+    wallT: BOX3D.wallT,
+    floorT: BOX3D.floorT,
+    fillet: 0,
+    cols: [1],
+    rows: Array.from({ length: plan.drawers }, () => 1),
+    layout: null,
+    dividerHeight: 100,
+    minCellPrint: 3,
+    stack: false,
+    printer: 'bambu-a1',
+  }, THREE, { brand: false });
+  const drawer = buildTray3D(trayInput(plan.drawer), THREE, { brand: false });
+  const fin = finTriangles(plan.drawer);
+  const mesh = new Float32Array(drawer.mesh.length + fin.length);
+  mesh.set(drawer.mesh);
+  mesh.set(fin, drawer.mesh.length);
+  drawer.mesh = mesh;
+  const { thick, out } = ALMARI.fin;
+  const finGrams = ((thick * out * plan.drawer.height) / 1000) * 1.24;
+  const drawerGrams = drawer.derived.gramsPLA + finGrams;
+  return {
+    kind: 'almari',
+    plan,
+    carcass,
+    drawer,
+    drawerGrams,
+    grams: carcass.derived.gramsPLA + plan.drawers * drawerGrams,
+  };
+}
+
+/** Nama fail almari: almari-120x100x120-3laci (ukuran luar). */
+export const almariStem = (plan) => `almari-${Math.round(plan.closed.length)}x${Math.round(plan.closed.width)}x${Math.round(plan.closed.height)}-${plan.drawers}laci`;
