@@ -245,6 +245,13 @@ const SHOTS = [
       `(() => { const b = document.querySelector('#inspector [aria-label="Hijau"]'); if (!b) return 'tiada swatch'; b.click(); return 'warna hijau'; })()`,
     ],
   },
+  {
+    name: 'clicker',
+    dir: 'clicker',
+    // Fidget Clicker (11 Disember 2026): nama lalai INA dan SHAM, keycap pink huruf
+    // putih atas base putih, paparan Siap.
+    setup: [`(() => { localStorage.removeItem('sifulaser.clicker.v1'); return 'lalai'; })()`],
+  },
 ]
 
 /* ------------------------------------------------------------------ */

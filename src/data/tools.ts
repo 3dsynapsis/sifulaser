@@ -30,6 +30,7 @@ import {
   Crosshair,
   House,
   Key,
+  Keyboard,
   KeyRound,
   Layers,
   LayoutGrid,
@@ -244,6 +245,44 @@ export const TOOLS: ToolEntry[] = [
       'almari laci',
     ],
     Icon: Package,
+  },
+  {
+    // Bos, 11 Dis 2026: taip nama, terus dapat base dan keycap - tiada lagi susun
+    // huruf satu-satu dan pilih base ikut bilangan slot dalam Bambu Studio. Reka
+    // bentuk SifuLaser sendiri (bukan model MakerWorld) yang muat suis MX biasa.
+    // Kod dalam docs/clicker. FOTO 3D: `node scripts/tile-shots.mjs docs/images/tools clicker`.
+    title: 'Fidget Clicker',
+    shortDescription: 'Taip nama, dapat clicker keycap 3D print.',
+    description:
+      'Fidget clicker nama untuk 3D printer - taip nama, setiap huruf jadi satu keycap dengan suis papan kekunci, base ikut bilangan huruf dan telinga rantai kunci. Pilih warna base, keycap dan huruf, download 3MF berwarna untuk Bambu Studio atau STL, satu plate Bambu Lab A1.',
+    href: '#/clicker',
+    group: 'idea',
+    variant: 'art',
+    art: '/images/tools/clicker.webp',
+    keywords: [
+      'clicker',
+      'fidget',
+      'fidget clicker',
+      'keycap',
+      'keyboard',
+      'papan kekunci',
+      'suis',
+      'switch',
+      'mx',
+      'nama',
+      'keychain',
+      'rantai kunci',
+      'hadiah',
+      'budak',
+      'mainan',
+      '3d print',
+      'cetak 3d',
+      'stl',
+      '3mf',
+      'bambu',
+      'a1',
+    ],
+    Icon: Keyboard,
   },
   {
     // Tinggi dalam senarai idea: rehal ialah hadiah yang paling kerap diminta

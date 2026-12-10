@@ -34,6 +34,7 @@ Isi nama dan saiz, alat ini lukis seluruh design untuk anda.
 - [Box Maker](https://sifulaser.com/boxmaker/): Reka kotak finger joint ikut saiz anda, terus dapat fail SVG siap potong.
 - [Tray Organizer](https://sifulaser.com/tray/): Reka dulang organizer berpetak untuk laci atau meja - belah petak, seret pembahagi, dapat SVG half-lap untuk laser atau STL satu jasad untuk 3D printer.
 - [Box Maker 3D Print](https://sifulaser.com/box3d/): Reka kotak bertutup atau almari laci kecil untuk 3D printer - taip saiz, dapat STL kotak dan penutup sarung, atau rumah almari dan laci, dengan dinding satu garisan 0.45 mm (paling jimat filamen), muat Bambu Lab A1 sehingga 256 x 256 x 256 mm.
+- [Fidget Clicker](https://sifulaser.com/clicker/): Fidget clicker nama untuk 3D printer - taip nama, setiap huruf jadi satu keycap dengan suis papan kekunci, base ikut bilangan huruf dan telinga rantai kunci. Pilih warna base, keycap dan huruf, download 3MF berwarna untuk Bambu Studio atau STL, satu plate Bambu Lab A1.
 - [Rehal Generator](https://sifulaser.com/rehal/): Rehal Al-Quran boleh lipat — corak geometri dan nama terukir di tengahnya.
 - [Cake Topper](https://sifulaser.com/topper/): Nama untuk atas kek, satu keping dengan pancang. Untuk akrilik tuang.
 - [Stand Nama](https://sifulaser.com/stand/): Papan tanda nama meja: plate berukir atau huruf potong, siap dengan tapak.

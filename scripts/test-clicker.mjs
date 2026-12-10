@@ -1,0 +1,153 @@
+// Ujian Fidget Clicker (bos, 11 Dis 2026) pada kod yang sifulaser.com hidangkan.
+//
+//     node scripts/test-clicker.mjs
+//
+//   * base: satu slot setiap huruf, saiz ikut jarak 20.5 mm, lubang suis MX 14 mm.
+//   * setiap jasad tertutup (setiap tepi dikongsi dua segitiga), isipadu positif.
+//   * huruf berlubang (A, B, O, 8) kekal berlubang; M dan W muat atas keycap.
+//   * nama dibersihkan: huruf besar, A-Z 0-9 ★ ♥, paling banyak 10 huruf.
+//   * 4 nama 10 huruf muat satu plate Bambu Lab A1.
+//   * 3MF: zip sah, part base/keycap/huruf pada filament 1/2/3, warna filament.
+
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { inflateRawSync } from 'node:zlib';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs');
+const imp = (p) => import(pathToFileURL(join(root, p)).href);
+
+const THREE = await imp('tray/vendor/three.module.js');
+const ot = await imp('boxmaker/vendor/opentype.module.js');
+const opentype = ot.default || ot;
+const G = await imp('clicker/src/geom.js');
+const M = await imp('clicker/src/threemf.js');
+const buf = readFileSync(join(root, 'boxmaker/assets/fonts/BebasNeue-Regular.ttf'));
+const font = opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+
+let pass = 0;
+let fail = 0;
+const check = (name, ok, got = '') => {
+  if (ok) { pass++; console.log(`  ok   ${name}`); }
+  else { fail++; console.log(`  GAGAL ${name} ${got}`); }
+};
+const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
+
+const volume = (t) => {
+  let v = 0;
+  for (let i = 0; i < t.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = t.slice(i, i + 9);
+    v += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+  }
+  return v;
+};
+/** Setiap tepi berarah mesti ada pasangan terbalik: jasad tertutup, arah konsisten. */
+const closed = (t) => {
+  const key = (i) => `${Math.round(t[i] * 1e4)},${Math.round(t[i + 1] * 1e4)},${Math.round(t[i + 2] * 1e4)}`;
+  const edges = new Map();
+  for (let i = 0; i < t.length; i += 9) {
+    const v = [key(i), key(i + 3), key(i + 6)];
+    for (let k = 0; k < 3; k++) {
+      const e = `${v[k]}>${v[(k + 1) % 3]}`;
+      edges.set(e, (edges.get(e) || 0) + 1);
+    }
+  }
+  let bad = 0;
+  for (const [e, n] of edges) {
+    const [a, b] = e.split('>');
+    if ((edges.get(`${b}>${a}`) || 0) !== n) bad++;
+  }
+  return bad;
+};
+
+console.log('saiz base');
+const C = G.CLICKER;
+for (const n of [1, 3, 4, 10]) {
+  const { L, D } = G.baseSize(n);
+  check(`${n} slot: ${L.toFixed(1)} x ${D.toFixed(1)} mm`, near(L, n * 20.5 + 2.9) && near(D, 23.4));
+}
+check('jarak slot 20.5 mm', near(G.slotX(4)[1] - G.slotX(4)[0], 20.5));
+check('lubang suis biasa 14.0 mm, plat 1.5 mm (piawai MX)', G.FITS.biasa.hole === 14 && C.plateT === 1.5);
+check('ruang bawah plat >= 6.8 mm (badan suis 3.5 + kaki 3.3)', C.plateZ - C.floor >= 6.8 - 1e-9);
+check('poket 15.6 mm > lubang: klip suis ada ruang', C.pocket > G.FITS.longgar.hole + 1);
+check('keycap muat dalam bibir dengan ruang 0.7 mm', near((G.baseSize(1).D - 2 * C.rimT - C.cap) / 2, 0.7));
+check('skirt keycap (dalam 16.2) melepasi badan suis 15.6 bila ditekan', C.cap - 2 * C.wall > 15.6);
+
+console.log('jasad');
+for (const n of [1, 4]) {
+  for (const ear of [true, false]) {
+    const b = G.buildBase(THREE, n, { ear });
+    check(`base ${n} slot${ear ? ' + telinga' : ''}: isipadu positif`, volume(b.tris) > 0, volume(b.tris));
+    check(`base ${n} slot${ear ? ' + telinga' : ''}: tertutup`, closed(b.tris) === 0, closed(b.tris));
+  }
+}
+check('base 4 slot ada "sifulaser" di bawah', G.buildBase(THREE, 4).deboss === true);
+check('base 1 slot terlalu kecil untuk tulisan', G.buildBase(THREE, 1).deboss === false);
+for (const ch of ['A', 'B', 'O', '8', 'M', 'W', '★', '♥']) {
+  const k = G.buildKeycap(THREE, G.glyphShapes(THREE, font, ch));
+  check(`keycap ${ch}: badan dan huruf tertutup, isipadu positif`,
+    closed(k.body) === 0 && closed(k.letter) === 0 && volume(k.body) > 0 && volume(k.letter) > 0,
+    `${closed(k.body)}/${closed(k.letter)} ${volume(k.letter).toFixed(1)}`);
+}
+for (const ch of ['A', 'B', 'O', '8']) {
+  check(`${ch}: lubang dalam huruf kekal lubang`, G.glyphShapes(THREE, font, ch).some((s) => s.holes.length > 0));
+}
+for (const ch of ['M', 'W']) {
+  let x0 = Infinity, x1 = -Infinity;
+  for (const s of G.glyphShapes(THREE, font, ch)) for (const p of s.getPoints()) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
+  check(`${ch} muat atas keycap (lebar ${(x1 - x0).toFixed(1)} mm)`, x1 - x0 <= C.cap - 2 * 2.6 + 1e-6);
+}
+const fitT = G.buildKeycap(THREE, [], { fit: 'ketat' });
+const fitL = G.buildKeycap(THREE, [], { fit: 'longgar' });
+check('stem ketat lebih banyak plastik daripada longgar', volume(fitT.body) > volume(fitL.body));
+
+console.log('nama');
+check('huruf kecil jadi besar, tanda dibuang', G.cleanName('ina-ali!') === 'INAALI');
+check('★ ♥ dan nombor dibenarkan', G.cleanName('a★1♥') === 'A★1♥');
+check('paling banyak 10 huruf', G.cleanName('ABCDEFGHIJKLMN') === 'ABCDEFGHIJ');
+
+console.log('plate');
+const lay = G.layoutPlate(['ABCDEFGHIJ', 'ABCDEFGHIJ', 'ABCDEFGHIJ', 'ABCDEFGHIJ']);
+check(`4 nama 10 huruf muat katil A1 (${lay.w.toFixed(0)} x ${lay.h.toFixed(0)} mm)`, lay.fits);
+check('40 keycap + 4 base', lay.items.filter((i) => i.kind === 'cap').length === 40 && lay.items.filter((i) => i.kind === 'base').length === 4);
+const two = G.layoutPlate(['INA', 'SHAM']);
+const caps = two.items.filter((i) => i.kind === 'cap' && i.name === 'SHAM').map((i) => i.x);
+const base = two.items.find((i) => i.kind === 'base' && i.name === 'SHAM');
+check('keycap sebaris dengan slot basenya', caps.every((x, i) => near(x - base.x, G.slotX(4)[i])));
+
+console.log('3MF');
+const objects = two.items.map((it) => (it.kind === 'base'
+  ? { name: `${it.name} base`, x: it.x, y: it.y, parts: [{ name: 'base', tris: G.buildBase(THREE, it.n).tris, extruder: 1 }] }
+  : (() => { const k = G.buildKeycap(THREE, G.glyphShapes(THREE, font, it.ch)); return { name: it.ch, x: it.x, y: it.y, parts: [{ name: 'keycap', tris: k.body, extruder: 2 }, { name: 'huruf', tris: k.letter, extruder: 3 }] }; })()));
+const zip = M.build3mf({ objects, colors: ['#ffffff', '#F5547C', '#000000'] });
+// Baca ZIP (tanpa mampatan) melalui direktori tengah.
+const dv = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+const files = {};
+let p = dv.getUint32(zip.length - 22 + 16, true);
+const count = dv.getUint16(zip.length - 22 + 10, true);
+for (let i = 0; i < count; i++) {
+  const nameLen = dv.getUint16(p + 28, true), extra = dv.getUint16(p + 30, true), cmt = dv.getUint16(p + 32, true);
+  const size = dv.getUint32(p + 20, true), off = dv.getUint32(p + 42, true), method = dv.getUint16(p + 10, true);
+  const name = new TextDecoder().decode(zip.subarray(p + 46, p + 46 + nameLen));
+  const lOff = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+  const raw = zip.subarray(lOff, lOff + dv.getUint32(p + 20, true));
+  files[name] = new TextDecoder().decode(method === 8 ? inflateRawSync(raw) : raw);
+  void size;
+  p += 46 + nameLen + extra + cmt;
+}
+for (const f of ['[Content_Types].xml', '_rels/.rels', '3D/3dmodel.model', '3D/_rels/3dmodel.model.rels', '3D/Objects/object_1.model', 'Metadata/model_settings.config', 'Metadata/project_settings.config']) {
+  check(`ada ${f}`, f in files);
+}
+const settings = files['Metadata/model_settings.config'] || '';
+check('7 keycap x 2 part + 2 base = 16 part', (settings.match(/<part /g) || []).length === 16);
+check('base filament 1, keycap filament 2, huruf filament 3',
+  /name" value="base"\/>\s*<metadata key="matrix"[^>]*>\s*<metadata key="extruder" value="1"/.test(settings)
+  && /name" value="keycap"\/>\s*<metadata key="matrix"[^>]*>\s*<metadata key="extruder" value="2"/.test(settings)
+  && /name" value="huruf"\/>\s*<metadata key="matrix"[^>]*>\s*<metadata key="extruder" value="3"/.test(settings));
+const proj = JSON.parse(files['Metadata/project_settings.config'] || '{}');
+check('warna filament ikut pilihan', JSON.stringify(proj.filament_colour) === JSON.stringify(['#FFFFFF', '#F5547C', '#000000']));
+const items = [...(files['3D/3dmodel.model'] || '').matchAll(/<item [^>]*transform="([^"]+)"/g)].map((m) => m[1].split(' ').map(Number));
+check('semua objek di atas katil 256 x 256', items.length === 9 && items.every((t) => t[9] > 0 && t[9] < 256 && t[10] > 0 && t[10] < 256 && t[11] === 0));
+
+console.log(`\n${pass} lulus, ${fail} gagal`);
+process.exit(fail ? 1 : 0);

@@ -1,0 +1,53 @@
+/* Fidget Clicker - tambahan kecil atas /tray/styles.css. */
+
+.tool-name { font-size: 15px; }
+
+textarea#names {
+  width: 100%; resize: vertical; min-height: 92px;
+  padding: 9px 11px; font: 600 18px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .12em; text-transform: uppercase;
+  color: var(--text); background: var(--surface);
+  border: 1.5px solid var(--line-strong); border-radius: 9px;
+}
+textarea#names:focus { outline: none; border-color: var(--accent); }
+
+.sym-row { gap: 6px; }
+.sym { padding: 6px 12px; font-size: 16px; }
+
+.name-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; }
+.name-list li { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.name-list b { color: var(--text); letter-spacing: .08em; }
+
+.color-row { display: grid; gap: 6px; }
+.color-row > .field-label { display: flex; justify-content: space-between; }
+.swatches { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.swatch {
+  width: 24px; height: 24px; padding: 0; cursor: pointer;
+  border: 1.5px solid var(--line-strong); border-radius: 7px;
+}
+.swatch[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.swatches input[type="color"] {
+  width: 28px; height: 26px; padding: 0; border: 1px solid var(--line-strong);
+  border-radius: 7px; background: var(--surface); cursor: pointer;
+}
+
+.seg { display: flex; border: 1px solid var(--line); border-radius: 8px; padding: 3px; gap: 3px; background: var(--surface-2); }
+.seg button {
+  flex: 1; border: 0; background: transparent; color: var(--muted);
+  font: 600 12.5px/1 inherit; padding: 8px 4px; border-radius: 6px; cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+
+.check { display: flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; margin: 0; }
+
+.buy { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 13px; }
+.buy span { color: var(--muted); }
+
+.file-btn {
+  display: grid; gap: 4px; text-align: left; padding: 12px 14px; line-height: 1.35;
+}
+.file-btn b { font-size: 14px; }
+.file-btn span { font-weight: 400; font-size: 12px; opacity: .85; }
+.ghost.wide { width: 100%; }

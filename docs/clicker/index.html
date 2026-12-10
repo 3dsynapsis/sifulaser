@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fidget Clicker - taip nama, dapat base dan keycap untuk cetak 3D</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>&#9000;</text></svg>">
+<!-- Fidget Clicker (bos, 11 Disember 2026): taip nama, keluar base (satu slot
+     setiap huruf) dan keycap berhuruf, satu plate Bambu Lab A1, 3MF berwarna
+     atau STL. Rangka dan gaya dikongsi dengan Tray / Box Maker 3D Print. -->
+<link rel="stylesheet" href="/tray/styles.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="clicker-tool">
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">&#9000;</span>
+      <strong class="tool-name">Fidget Clicker</strong>
+      <span id="status" class="status">Disimpan di pelayar</span>
+    </div>
+
+    <div class="midbar">
+      <div class="viewtoggle" id="viewToggle" role="tablist" aria-label="Paparan">
+        <button class="vt" data-view="siap" role="tab" aria-selected="true">Siap</button>
+        <button class="vt" data-view="katil" role="tab" aria-selected="false">Atas katil A1</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="icon-btn" id="helpBtn" title="Cara cetak dan pasang">?</button>
+      <!-- id="exportBtn": /shared/export-gate.js minta daftar masuk sebelum muat turun. -->
+      <button class="primary" id="exportBtn">Export</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage" id="stage" data-backdrop="light">
+      <div id="stage3d" class="stage-pane"></div>
+      <button class="frame-btn" id="frameBtn" title="Tengok semula keseluruhan">&#8982;</button>
+      <div class="stage-hint" id="stageHint"></div>
+    </section>
+
+    <aside class="inspector" id="inspector">
+      <details class="group" open>
+        <summary>Nama</summary>
+        <div class="group-body">
+          <div class="field">
+            <label for="names">Satu nama satu baris. Setiap huruf jadi satu keycap.</label>
+            <textarea id="names" rows="4" spellcheck="false" autocomplete="off" placeholder="INA&#10;SHAM"></textarea>
+          </div>
+          <div class="row sym-row">
+            <span class="field-label">Tambah</span>
+            <button class="ghost sym" data-sym="&#9733;" title="Bintang">&#9733;</button>
+            <button class="ghost sym" data-sym="&#9829;" title="Hati">&#9829;</button>
+          </div>
+          <ul class="name-list" id="nameList"></ul>
+          <p class="warn-line" id="nameWarn" hidden></p>
+        </div>
+      </details>
+
+      <details class="group" open>
+        <summary>Warna</summary>
+        <div class="group-body" id="colors"></div>
+      </details>
+
+      <details class="group">
+        <summary>Tetapan</summary>
+        <div class="group-body">
+          <div class="field">
+            <label>Kelonggaran suis</label>
+            <div class="seg" id="fitSeg"></div>
+            <p class="muted small" id="fitNote"></p>
+          </div>
+          <label class="check"><input type="checkbox" id="earChk" checked> Telinga untuk rantai kunci</label>
+        </div>
+      </details>
+
+      <details class="group" open>
+        <summary>Barang perlu ada</summary>
+        <div class="group-body" id="shopping"></div>
+      </details>
+    </aside>
+  </main>
+</div>
+
+<dialog id="exportDlg" class="dlg">
+  <form method="dialog" class="dlg-body">
+    <h2>Download untuk cetak 3D</h2>
+    <p class="muted" id="exportSummary"></p>
+    <button class="primary wide file-btn" id="dl3mf" value="3mf">
+      <b>3MF berwarna</b>
+      <span>Buka terus dalam Bambu Studio. Base, keycap dan huruf sudah ada filament 1, 2, 3 dan warnanya.</span>
+    </button>
+    <button class="ghost wide file-btn" id="dlStl" value="stl">
+      <b>STL satu plate</b>
+      <span>Untuk slicer lain. STL tiada warna: huruf dan keycap jadi satu, set warna sendiri.</span>
+    </button>
+    <div class="dlg-actions"><button value="cancel" class="ghost">Tutup</button></div>
+  </form>
+</dialog>
+
+<dialog id="helpDlg" class="dlg">
+  <form method="dialog" class="dlg-body">
+    <h2>Cara cetak dan pasang</h2>
+    <ol class="steps" id="helpSteps"></ol>
+    <div class="dlg-actions"><button value="ok" class="primary">Faham</button></div>
+  </form>
+</dialog>
+
+<script type="module" src="src/main.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "64b33f01984840f982c28feb1569fb91"}'></script><!-- End Cloudflare Web Analytics -->
+<!-- Daftar masuk sebelum muat turun. Dihidangkan dari laman, jadi tiada bila
+     alat dijalankan sendiri semasa pembangunan - dan tiada bermakna export
+     berfungsi, iaitu cara yang betul untuk corong gagal. -->
+<script type="module" src="/shared/export-gate.js"></script>
+</body>
+</html>
