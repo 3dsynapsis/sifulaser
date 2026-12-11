@@ -55,3 +55,4 @@ textarea#names:focus { outline: none; border-color: var(--accent); }
 .slot-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .slot-list li { display: flex; align-items: center; gap: 8px; }
 .slot-list i { width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--line-strong); flex: none; }
+.note-bambu { margin: -4px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }

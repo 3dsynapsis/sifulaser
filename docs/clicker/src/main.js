@@ -14,7 +14,9 @@ import { build3mf } from './threemf.js';
 
 const C = CLICKER;
 const KEY = 'sifulaser.clicker.v1';
-const FONT_URL = '/boxmaker/assets/fonts/BebasNeue-Regular.ttf';
+// Sniglet ExtraBold (OFL, Google Fonts): fon bulat comel untuk huruf keycap,
+// pilihan bos 11 Dis 2026 (Bebas Neue sebelum ini nampak terlalu keras).
+const FONT_URL = '/clicker/assets/fonts/Sniglet-ExtraBold.ttf';
 
 // Warna PLA Basic Bambu yang biasa ada.
 const PALETTE = [

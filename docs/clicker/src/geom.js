@@ -121,14 +121,30 @@ function toShape(THREE, outer, holes = []) {
 
 const ccw = (p) => (area2(p) < 0 ? [...p].reverse() : p);
 
-/** Buang bucu berturut yang sama (lengkung fon kadang-kadang mengulang titik). */
-function clean(p, eps = 1e-6) {
-  const out = [];
+/**
+ * Bersihkan kontur fon: buang bucu yang terlalu rapat (< 1 mikron; Sniglet
+ * menutup kontur dengan titik akhir yang hampir, bukan tepat, sama dengan
+ * titik mula) dan bucu tengah yang segaris (garis lurus dipecah-pecah). Kedua-
+ * duanya membuat earcut mengeluarkan segitiga luas sifar - "H" dan "D" Sniglet
+ * jadi non-manifold sebelum ini (11 Dis 2026).
+ */
+function clean(p, eps = 1e-3) {
+  let out = [];
   for (const q of p) {
     const last = out[out.length - 1];
     if (!last || Math.hypot(q[0] - last[0], q[1] - last[1]) > eps) out.push(q);
   }
   while (out.length > 2 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) <= eps) out.pop();
+  for (let changed = true; changed && out.length > 3;) {
+    changed = false;
+    for (let i = 0; i < out.length && out.length > 3; i++) {
+      const a = out[(i + out.length - 1) % out.length], b = out[i], c = out[(i + 1) % out.length];
+      const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+      const dot = (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]);
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]);
+      if (Math.abs(cr) < 1e-4 * len && dot > 0) { out.splice(i, 1); i--; changed = true; }  // sudut < 0.006 darjah
+    }
+  }
   return out;
 }
 
@@ -158,6 +174,11 @@ function face(THREE, outer, holes, z, up, out) {
     return Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / Math.sqrt(l2) < 1e-6;
   };
   const split = (a, b, c, depth = 0) => {
+    // Segitiga luas sifar (earcut, tiga bucu segaris): buang sahaja; jirannya
+    // yang tepinya melalui bucu tengah dipecah di bawah, jadi tiada lubang.
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const span = Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(c[0] - a[0], c[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1]));
+    if (Math.abs(area) < 1e-9 * Math.max(1, span * span)) return;
     if (depth < 16) {
       for (const [u, v, w] of [[a, b, c], [b, c, a], [c, a, b]]) {
         const p = pts.find((q) => q !== u && q !== v && onEdge(u, v, q));

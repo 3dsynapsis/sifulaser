@@ -23,7 +23,7 @@ const ot = await imp('boxmaker/vendor/opentype.module.js');
 const opentype = ot.default || ot;
 const G = await imp('clicker/src/geom.js');
 const M = await imp('clicker/src/threemf.js');
-const buf = readFileSync(join(root, 'boxmaker/assets/fonts/BebasNeue-Regular.ttf'));
+const buf = readFileSync(join(root, 'clicker/assets/fonts/Sniglet-ExtraBold.ttf'));
 const font = opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 
 let pass = 0;
