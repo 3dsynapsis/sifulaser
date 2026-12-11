@@ -189,13 +189,15 @@ check('★ ♥ dan nombor dibenarkan', G.cleanName('a★1♥') === 'A★1♥');
 check('paling banyak 10 huruf', G.cleanName('ABCDEFGHIJKLMN') === 'ABCDEFGHIJ');
 
 console.log('plate');
-const lay = G.layoutPlate(['ABCDEFGHIJ', 'ABCDEFGHIJ', 'ABCDEFGHIJ', 'ABCDEFGHIJ']);
-check(`4 nama 10 huruf muat katil A1 (${lay.w.toFixed(0)} x ${lay.h.toFixed(0)} mm)`, lay.fits);
-check('40 keycap + 4 base', lay.items.filter((i) => i.kind === 'cap').length === 40 && lay.items.filter((i) => i.kind === 'base').length === 4);
-const two = G.layoutPlate(['INA', 'SHAM']);
-const caps = two.items.filter((i) => i.kind === 'cap' && i.name === 'SHAM').map((i) => i.x);
-const base = two.items.find((i) => i.kind === 'base' && i.name === 'SHAM');
-check('keycap sebaris dengan slot basenya', caps.every((x, i) => near(x - base.x, G.slotX(4)[i])));
+// Dua plate (bos 11 Dis 2026): base sahaja dan keycap sahaja - tiada tukar warna setiap lapisan.
+const FULL = ['ABCDEFGHIJ', 'ABCDEFGHIJ', 'ABCDEFGHIJ', 'ABCDEFGHIJ'];
+const lb = G.layoutPlate(FULL, 'base'), lc = G.layoutPlate(FULL, 'cap');
+check(`plate base: 4 base 10 slot muat A1 (${lb.w.toFixed(0)} x ${lb.h.toFixed(0)} mm)`, lb.fits && lb.items.length === 4 && lb.items.every((i) => i.kind === 'base'));
+check(`plate keycap: 40 keycap muat A1 (${lc.w.toFixed(0)} x ${lc.h.toFixed(0)} mm)`, lc.fits && lc.items.length === 40 && lc.items.every((i) => i.kind === 'cap'));
+const twoB = G.layoutPlate(['INA', 'SHAM'], 'base'), twoC = G.layoutPlate(['INA', 'SHAM'], 'cap');
+const caps = twoC.items.filter((i) => i.name === 'SHAM').map((i) => i.x);
+check('keycap sebaris ikut jarak slot (senang dipadankan dengan base)', caps.every((x, i) => near(x, G.slotX(4)[i])));
+const two = { items: [...twoB.items, ...twoC.items] };
 
 console.log('3MF');
 const objects = two.items.map((it) => (it.kind === 'base'

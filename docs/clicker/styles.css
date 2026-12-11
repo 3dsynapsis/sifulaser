@@ -61,3 +61,6 @@ textarea#names:focus { outline: none; border-color: var(--accent); }
 .font-btn b { font-size: 13px; }
 .font-btn span { font-size: 11.5px; color: var(--muted); }
 .font-btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.dl-row { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.dl-btns { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 6px; }
+.dl-btns button { padding: 9px 6px; }

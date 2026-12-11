@@ -9,8 +9,9 @@ import opentype from '/boxmaker/vendor/opentype.module.js';
 import { trianglesToStl } from '/tray/src/geom/tray3d.js';
 import {
   CLICKER, FITS, FONTS, fontById, DEFAULT_FONT, SHAPES, shapeById, letterHalf, buildBase, buildKeycap, glyphShapes, layoutPlate, cleanName, slotX,
-} from './geom.js?v=20261211g'; // NAIKKAN ?v bersama index.html
-import { build3mf } from './threemf.js?v=20261211g';
+} from './geom.js?v=20261211h'; // NAIKKAN ?v bersama index.html
+import { build3mf } from './threemf.js?v=20261211h';
+import { makeZip } from '/puzzle/src/zip.js';
 
 const C = CLICKER;
 const KEY = 'sifulaser.clicker.v1';
@@ -56,7 +57,7 @@ const els = {
   fitSeg: $('fitSeg'), fontList: $('fontList'), shapeList: $('shapeList'), fitNote: $('fitNote'), ear: $('earChk'), shopping: $('shopping'),
   stage: $('stage3d'), hint: $('stageHint'), frame: $('frameBtn'), view: $('viewToggle'),
   exportBtn: $('exportBtn'), exportDlg: $('exportDlg'), exportSummary: $('exportSummary'), slotList: $('slotList'),
-  dl3mf: $('dl3mf'), dlStl: $('dlStl'), helpBtn: $('helpBtn'), helpDlg: $('helpDlg'), helpSteps: $('helpSteps'),
+  helpBtn: $('helpBtn'), helpDlg: $('helpDlg'), helpSteps: $('helpSteps'),
 };
 
 /** Senarai nama bersih: baris kosong dibuang, paling banyak maxNames. */
@@ -133,6 +134,11 @@ const bed = new THREE.Mesh(new THREE.PlaneGeometry(C.bed, C.bed), new THREE.Mesh
 bed.position.z = -0.05;
 const grid = new THREE.GridHelper(C.bed, 16, 0x7a5a32, 0x8c6a3e);
 grid.rotation.x = Math.PI / 2;
+// Dua plate dalam paparan "Atas katil A1": kiri base, kanan keycap.
+const PLATE_DX = C.bed / 2 + 14;
+const bed2 = bed.clone(), grid2 = grid.clone();
+bed.position.x = grid.position.x = -PLATE_DX;
+bed2.position.x = grid2.position.x = PLATE_DX;
 const switchMat = new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.6 });
 const switchGeo = (() => {
   const g = new THREE.BoxGeometry(14.6, 14.6, 6.6);
@@ -171,9 +177,12 @@ function rebuild() {
       });
     });
   } else {
-    const lay = layoutPlate(list);
-    root.add(bed, grid);
-    for (const it of lay.items) {
+    root.add(bed, grid, bed2, grid2);
+    const items = [
+      ...layoutPlate(list, 'base').items.map((it) => ({ ...it, x: it.x - PLATE_DX })),
+      ...layoutPlate(list, 'cap').items.map((it) => ({ ...it, x: it.x + PLATE_DX })),
+    ];
+    for (const it of items) {
       if (it.kind === 'base') {
         const m = new THREE.Mesh(geoOf(`b${it.n}|${state.fit}|${state.ear}`, baseOf(it.n).tris.concat(baseOf(it.n).ear)), mat('base'));
         m.position.set(it.x, it.y, 0);
@@ -433,7 +442,7 @@ function setView(v) {
   for (const b of els.view.querySelectorAll('.vt')) b.setAttribute('aria-selected', String(b.dataset.view === v));
   rebuild();
   frame();
-  showHint(v === 'siap' ? 'Klik keycap untuk tekan. Seret untuk pusing.' : 'Susunan dalam fail: base dan keycap sebaris dengan slotnya.');
+  showHint(v === 'siap' ? 'Klik keycap untuk tekan. Seret untuk pusing.' : 'Dua fail: kiri plate base (satu warna), kanan plate keycap.');
 }
 els.view.addEventListener('click', (e) => { const b = e.target.closest('.vt'); if (b) setView(b.dataset.view); });
 els.frame.addEventListener('click', frame);
@@ -442,8 +451,9 @@ els.frame.addEventListener('click', frame);
 
 const stem = () => `fidget-clicker-${names().join('-').replace(/[★]/g, 'bintang').replace(/[♥]/g, 'hati').toLowerCase() || 'nama'}`;
 
-function plateObjects() {
-  const lay = layoutPlate(names());
+/** Objek satu plate: kind 'base' atau 'cap'. */
+function plateObjects(kind) {
+  const lay = layoutPlate(names(), kind);
   return lay.items.map((it) => {
     if (it.kind === 'base') {
       return { name: `${it.name} base`, x: it.x, y: it.y, parts: [{ name: `${it.name} base`, tris: baseOf(it.n).tris, extruder: 1 }, { name: 'telinga rantai', tris: baseOf(it.n).ear, extruder: 1 }] };
@@ -479,7 +489,7 @@ els.exportBtn.addEventListener('click', async () => {
     return;
   }
   const keys = list.reduce((a, nm) => a + [...nm].length, 0);
-  els.exportSummary.textContent = `${list.join(', ')}: ${list.length} base dan ${keys} keycap, satu plate Bambu Lab A1 (256 x 256 mm). Muatkan filament:`;
+  els.exportSummary.textContent = `${list.join(', ')}: ${list.length} base dan ${keys} keycap - plate Bambu Lab A1 (256 x 256 mm). Muatkan filament:`;
   els.slotList.replaceChildren(...PARTS.map(([key, label, fil]) => {
     const li = document.createElement('li');
     const sw = document.createElement('i');
@@ -491,24 +501,50 @@ els.exportBtn.addEventListener('click', async () => {
   els.exportDlg.showModal();
 });
 
-els.dl3mf.addEventListener('click', () => {
-  const data = build3mf({ objects: plateObjects(), title: `Fidget Clicker ${names().join(' ')}` });
-  saveBlob(`${stem()}.3mf`, data, 'model/3mf');
-});
+const WORD = { base: 'base', cap: 'keycap' };
 
-els.dlStl.addEventListener('click', () => {
+/** Satu fail: fmt '3mf' | 'stl', kind 'base' | 'cap'. */
+function plateFile(fmt, kind) {
+  const objects = plateObjects(kind);
+  const title = `Fidget Clicker ${names().join(' ')} - ${WORD[kind]}`;
+  if (fmt === '3mf') return { name: `${stem()}-${WORD[kind]}.3mf`, data: build3mf({ objects, title }), type: 'model/3mf' };
   const all = [];
-  for (const o of plateObjects()) {
+  for (const o of objects) {
     for (const p of o.parts) for (let i = 0; i < p.tris.length; i += 3) all.push(p.tris[i] + o.x, p.tris[i + 1] + o.y, p.tris[i + 2]);
   }
-  saveBlob(`${stem()}.stl`, new Uint8Array(trianglesToStl(all, `SifuLaser Fidget Clicker ${names().join(' ')}`)), 'model/stl');
+  return { name: `${stem()}-${WORD[kind]}.stl`, data: new Uint8Array(trianglesToStl(all, `SifuLaser ${title}`)), type: 'model/stl' };
+}
+
+/** Fail dalam ZIP tidak melalui cangkuk muat turun yang menjenamakan; dibuat di sini. */
+async function branded(file) {
+  try {
+    const { brandFile } = await import('/shared/brand-core.js');
+    const out = brandFile(file.name, file.type, file.data);
+    return { name: out.name, data: out.data };
+  } catch {
+    return file;
+  }
+}
+
+els.exportDlg.addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-fmt]');
+  if (!b) return;
+  const { fmt, part } = b.dataset;
+  if (part === 'all') {
+    const files = [];
+    for (const kind of ['base', 'cap']) files.push(await branded(plateFile(fmt, kind)));
+    saveBlob(`${stem()}-${fmt}.zip`, makeZip(files), 'application/zip');
+  } else {
+    const f = plateFile(fmt, part);
+    saveBlob(f.name, f.data, f.type);
+  }
 });
 
 // ---- bantuan -----------------------------------------------------------------
 
 const HELP = [
   ['Taip nama', 'satu nama satu baris. Setiap huruf dapat satu slot dan satu keycap.'],
-  ['Export 3MF', 'dan buka dalam Bambu Studio. Base filament 1, keycap filament 2, huruf filament 3 - muatkan warna pilihan dalam slot itu.'],
+  ['Export 3MF', 'dua fail: base dan keycap, cetak satu-satu. Base filament 1, keycap filament 2, huruf filament 3 - muatkan warna pilihan dalam slot itu.'],
   ['Cetak', 'PLA, lapisan 0.2 mm, tanpa support. Semua bahagian dicetak tegak seperti dalam fail.'],
   ['Pasang suis', 'tekan suis MX ke lubang base dari atas sampai berbunyi klik.'],
   ['Pasang keycap', 'tekan keycap ke stem suis. Longgar? Export semula dengan kelonggaran Ketat.'],
@@ -529,4 +565,4 @@ resize();
 rebuild();
 frame();
 useFont(state.font);
-showHint(state.view === 'siap' ? 'Klik keycap untuk tekan. Seret untuk pusing.' : 'Susunan dalam fail: base dan keycap sebaris dengan slotnya.');
+showHint(state.view === 'siap' ? 'Klik keycap untuk tekan. Seret untuk pusing.' : 'Dua fail: kiri plate base (satu warna), kanan plate keycap.');

@@ -648,30 +648,35 @@ function fontShapes(THREE, font, ch, cap) {
 // ---- Susunan atas katil ----------------------------------------------------
 
 /**
- * Susun setiap nama: base, dan di bawahnya keycap sebaris dengan slotnya.
- * Pulangkan { items: [{ kind, name, i, ch, x, y }], w, h, fits }. Koordinat
- * berpusat di tengah katil.
+ * Dua plate berasingan (bos, 11 Dis 2026): base dan keycap dicetak dalam fail
+ * sendiri. Satu plate gabungan membuat printer tukar filament SETIAP lapisan
+ * (base dan keycap berkongsi lapisan) - INA + SHAM: 36 tukar, purge 13.8 g.
+ * Plate base satu warna; plate keycap tukar warna hanya pada lapisan huruf.
+ *
+ * kind 'base': setiap base satu baris. kind 'cap': keycap setiap nama sebaris,
+ * jarak sama dengan slot base. Pulangkan { items: [{ kind, name, n | i, ch, x, y }],
+ * w, h, fits } berpusat di tengah katil.
  */
-export function layoutPlate(names) {
+export function layoutPlate(names, kind) {
   const C = CLICKER;
-  const rowGap = 5, nameGap = 8;
+  const gap = kind === 'base' ? 6 : 5;
+  const earLen = C.ear.len - C.ear.overlap;
   const rows = names.map((nm) => {
     const n = [...nm].length;
     const { L, D } = baseSize(n);
-    return { nm, n, L, D, h: D + rowGap + C.cap };
+    return kind === 'base'
+      ? { nm, n, w: L + earLen, h: D }
+      : { nm, n, w: (n - 1) * C.pitch + C.cap, h: C.cap };
   });
-  const H = rows.reduce((a, r) => a + r.h, 0) + nameGap * Math.max(0, rows.length - 1);
-  const earLen = C.ear.len - C.ear.overlap;
-  const W = rows.reduce((a, r) => Math.max(a, r.L + earLen), 0);
+  const H = rows.reduce((a, r) => a + r.h, 0) + gap * Math.max(0, rows.length - 1);
+  const W = rows.reduce((a, r) => Math.max(a, r.w), 0);
   const items = [];
   let top = H / 2;
   for (const r of rows) {
-    const shift = earLen / 2; // telinga di kiri: anjak kanan supaya seimbang
-    const by = top - r.D / 2;
-    items.push({ kind: 'base', name: r.nm, n: r.n, x: shift, y: by });
-    const ky = top - r.D - rowGap - C.cap / 2;
-    [...r.nm].forEach((ch, i) => items.push({ kind: 'cap', name: r.nm, i, ch, x: shift + slotX(r.n)[i], y: ky }));
-    top -= r.h + nameGap;
+    const y = top - r.h / 2;
+    if (kind === 'base') items.push({ kind, name: r.nm, n: r.n, x: earLen / 2, y }); // telinga di kiri
+    else [...r.nm].forEach((ch, i) => items.push({ kind, name: r.nm, i, ch, x: slotX(r.n)[i], y }));
+    top -= r.h + gap;
   }
   return { items, w: W, h: H, fits: W <= C.bed - 10 && H <= C.bed - 10 };
 }
