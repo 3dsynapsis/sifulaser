@@ -39,7 +39,10 @@ export const CLICKER = {
   roofT: 2,        // bumbung keycap
   wall: 1.1,       // dinding skirt
   letterH: 1,      // huruf timbul
-  letterCap: 11,   // tinggi huruf
+  letterCap: 10.5, // tinggi huruf
+  capTaper: 0.2,   // sisi keycap tirus sedikit (setiap sisi, bawah ke bahu)
+  capFillet: 2,    // lengkung tepi atas keycap - rupa "chunky" (bos, 11 Dis 2026)
+  letterEdge: 0.4, // ruang huruf ke tepi permukaan rata atas
   stemD: 5.6,      // garis pusat stem keycap
   ear: { len: 10, w: 9, t: 4, hole: 3.6, overlap: 2 },
   maxLetters: 10,
@@ -177,6 +180,19 @@ function wall(poly, z0, z1, outward, out) {
   }
 }
 
+/** Jalur antara dua gelang CCW (bilangan bucu sama) pada z0 dan z1, normal keluar. */
+function loft(A, z0, B, z1, out) {
+  for (let i = 0; i < A.length; i++) {
+    const j = (i + 1) % A.length;
+    const a0 = [A[i][0], A[i][1], z0], b0 = [A[j][0], A[j][1], z0];
+    const a1 = [B[i][0], B[i][1], z1], b1 = [B[j][0], B[j][1], z1];
+    out.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
+  }
+}
+
+/** Lebar permukaan rata di atas keycap (selepas tirus dan lengkung). */
+export const capFlat = () => CLICKER.cap - 2 * (CLICKER.capTaper + CLICKER.capFillet);
+
 /** Prisma tertutup: bentuk (outer tolak holes) dari z0 ke z1. */
 function solid(THREE, outer, holes, z0, z1, out) {
   face(THREE, outer, holes, z0, false, out);
@@ -265,19 +281,30 @@ export function buildKeycap(THREE, glyph, opts = {}) {
   const z = C.skirtH + C.roofT;
   const O = rrect(C.cap, C.cap, C.capR);
   const I = rrect(inner, inner, C.capR - C.wall);
+  // Kulit luar: dinding tirus sedikit hingga bahu, kemudian lengkung suku
+  // bulatan ke permukaan rata atas. Setiap gelang ialah rrect dengan bilangan
+  // bucu yang sama, jadi kulit itu "loft" jalur demi jalur - tetap manifold.
+  const F = C.capFillet, T = C.capTaper, STEPS = 6;
+  const shoulder = z - F;
+  const ring = (inset) => rrect(C.cap - 2 * inset, C.cap - 2 * inset, Math.max(0.6, C.capR - inset));
+  const rings = [[O, 0], [ring(T), shoulder]];
+  for (let i = 1; i <= STEPS; i++) {
+    const a = (i / STEPS) * (Math.PI / 2);
+    rings.push([ring(T + F * (1 - Math.cos(a))), shoulder + F * Math.sin(a)]);
+  }
   const S = circle(C.stemD / 2);
   const X = cross(fit.crossL, fit.crossW);
   // Satu jasad: skirt, stem dengan lubang palang, bumbung.
   face(THREE, O, [I], 0, false, body);
   face(THREE, S, [X], 0, false, body);
-  wall(O, 0, z, true, body);
+  for (let i = 0; i < rings.length - 1; i++) loft(rings[i][0], rings[i][1], rings[i + 1][0], rings[i + 1][1], body);
   wall(I, 0, C.skirtH, false, body);
   wall(S, 0, C.skirtH, true, body);
   wall(X, 0, C.skirtH, false, body);
   face(THREE, I, [S], C.skirtH, false, body);                 // siling dalam skirt
   face(THREE, X, [], C.skirtH, false, body);                  // hujung lubang palang
-  face(THREE, O, [], z, true, body);
-  // Huruf: jasad sendiri, duduk atas bumbung.
+  face(THREE, rings[rings.length - 1][0], [], z, true, body);
+  // Huruf: jasad sendiri, duduk atas permukaan rata.
   const letter = [];
   for (const s of glyph || []) {
     const { shape, holes } = s.extractPoints(6);
@@ -326,8 +353,23 @@ export function cleanName(s) {
  * berpusat di (0, 0). Fon TrueType: kontur luar ikut jam (y ke atas).
  */
 export function glyphShapes(THREE, font, ch, cap = CLICKER.letterCap) {
-  const sym = symbolShape(THREE, ch, cap);
-  if (sym) return sym;
+  const shapes = symbolShape(THREE, ch, cap) || fontShapes(THREE, font, ch, cap);
+  if (!shapes.length) return shapes;
+  // Pusatkan ikut kotak sempadan.
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of shapes) for (const p of s.getPoints()) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const each = (fn) => { for (const s of shapes) for (const path of [s, ...s.holes]) for (const c of path.curves) for (const key of ['v0', 'v1', 'v2', 'v3']) if (c[key]) fn(c[key]); };
+  each((v) => v.set(v.x - cx, v.y - cy));
+  // Huruf lebar (M, W) dan simbol dikecilkan supaya muat permukaan rata atas
+  // keycap - tidak terjulur ke lengkung tepi.
+  const maxW = capFlat() - 2 * CLICKER.letterEdge;
+  const big = Math.max(x1 - x0, y1 - y0);
+  if (big > maxW) { const f = maxW / big; each((v) => v.multiplyScalar(f)); }
+  return shapes;
+}
+
+function fontShapes(THREE, font, ch, cap) {
   if (!font) return [];
   const g = font.charToGlyph(ch);
   if (!g || !g.path || !g.path.commands.length) return [];
@@ -342,21 +384,7 @@ export function glyphShapes(THREE, font, ch, cap = CLICKER.letterCap) {
   }
   // TrueType: kontur luar ikut jam, jadi toShapes(false). Diuji dengan A, B, O, 8
   // (lubang dalam huruf kekal lubang) dalam scripts/test-clicker.mjs.
-  const shapes = sp.toShapes(false);
-  // Pusatkan ikut kotak sempadan.
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const s of shapes) for (const p of s.getPoints()) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  const move = (path) => { for (const c of path.curves) for (const key of ['v0', 'v1', 'v2', 'v3']) if (c[key]) c[key].set(c[key].x - cx, c[key].y - cy); };
-  for (const s of shapes) { move(s); s.holes.forEach(move); }
-  // Huruf lebar (M, W) dikecilkan supaya muat atas keycap dengan tepi 2.6 mm.
-  const maxW = CLICKER.cap - 2 * 2.6;
-  if (x1 - x0 > maxW) {
-    const f = maxW / (x1 - x0);
-    const scale = (path) => { for (const c of path.curves) for (const key of ['v0', 'v1', 'v2', 'v3']) if (c[key]) c[key].multiplyScalar(f); };
-    for (const s of shapes) { scale(s); s.holes.forEach(scale); }
-  }
-  return shapes;
+  return sp.toShapes(false);
 }
 
 // ---- Susunan atas katil ----------------------------------------------------

@@ -102,11 +102,15 @@ for (const ch of [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', '★', '♥']) {
 for (const ch of ['A', 'B', 'O', '8']) {
   check(`${ch}: lubang dalam huruf kekal lubang`, G.glyphShapes(THREE, font, ch).some((s) => s.holes.length > 0));
 }
-for (const ch of ['M', 'W']) {
-  let x0 = Infinity, x1 = -Infinity;
-  for (const s of G.glyphShapes(THREE, font, ch)) for (const p of s.getPoints()) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
-  check(`${ch} muat atas keycap (lebar ${(x1 - x0).toFixed(1)} mm)`, x1 - x0 <= C.cap - 2 * 2.6 + 1e-6);
+// Keycap melengkung di tepi atas: setiap huruf mesti dalam permukaan rata.
+for (const ch of [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', '★', '♥']) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const s of G.glyphShapes(THREE, font, ch)) for (const p of s.getPoints()) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+  const half = G.capFlat() / 2 - C.letterEdge + 1e-6;
+  check(`${ch} dalam permukaan rata atas keycap (${(x1 - x0).toFixed(1)} x ${(y1 - y0).toFixed(1)} mm)`,
+    Math.max(-x0, x1, -y0, y1) <= half);
 }
+check('keycap: lengkung tepi atas 2 mm, permukaan rata 14 mm', near(G.capFlat(), 14));
 const fitT = G.buildKeycap(THREE, [], { fit: 'ketat' });
 const fitL = G.buildKeycap(THREE, [], { fit: 'longgar' });
 check('stem ketat lebih banyak plastik daripada longgar', volume(fitT.body) > volume(fitL.body));
