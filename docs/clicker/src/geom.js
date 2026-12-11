@@ -12,9 +12,9 @@
 //       |_|  |_|  |_|                               |  [poket 15.6 untuk klip] |
 //                                                   |__ lantai + "sifulaser" __|
 //
-// Semua jasad ialah prisma (bentuk 2D diekstrud) yang bersentuhan atau
-// bertindih sedikit - slicer menyatukannya ikut lapisan, jadi tiada boolean
-// mesh. Segitiga dipulangkan sebagai tatasusunan rata [x, y, z] x 3 setiap
+// Setiap jasad dibina muka demi muka sebagai satu cangkerang manifold (lihat
+// face/wall di bawah) - tiada boolean mesh. Telinga rantai dan huruf ialah
+// jasad berasingan (part sendiri dalam 3MF). Segitiga dipulangkan sebagai tatasusunan rata [x, y, z] x 3 setiap
 // segitiga, sama seperti trianglesToStl() Tray.
 //
 // Tulen: tiada DOM. THREE dan fon dihantar masuk, jadi boleh diuji dalam node
@@ -107,21 +107,84 @@ function toShape(THREE, outer, holes = []) {
   return s;
 }
 
-/** Ekstrud bentuk THREE dari z0 ke z1; pulangkan segitiga rata. */
-export function extrude(THREE, shapes, z0, z1, out = [], dx = 0, dy = 0) {
-  const g = new THREE.ExtrudeGeometry(shapes, { depth: z1 - z0, bevelEnabled: false, curveSegments: 6 });
-  const p = g.attributes.position.array;
-  if (g.index) {
-    const ix = g.index.array;
-    for (let i = 0; i < ix.length; i++) out.push(p[ix[i] * 3] + dx, p[ix[i] * 3 + 1] + dy, p[ix[i] * 3 + 2] + z0);
-  } else {
-    for (let i = 0; i < p.length; i += 3) out.push(p[i] + dx, p[i + 1] + dy, p[i + 2] + z0);
+// ---- Jasad tertutup tanpa boolean --------------------------------------------
+//
+// Setiap jasad dibina muka demi muka: muka mendatar (bentuk dengan lubang,
+// dipecah segitiga oleh earcut tanpa bucu baharu) dan dinding tegak dari
+// poligon yang SAMA. Jadi setiap tepi dikongsi tepat dua segitiga dan arah
+// normal sentiasa keluar - Bambu Studio tidak melaporkan "non-manifold edges"
+// atau "reversed faces". (Versi pertama menindih beberapa prisma; Bambu
+// melaporkan 167 tepi non-manifold, 11 Dis 2026.)
+
+const ccw = (p) => (area2(p) < 0 ? [...p].reverse() : p);
+
+/** Buang bucu berturut yang sama (lengkung fon kadang-kadang mengulang titik). */
+function clean(p, eps = 1e-6) {
+  const out = [];
+  for (const q of p) {
+    const last = out[out.length - 1];
+    if (!last || Math.hypot(q[0] - last[0], q[1] - last[1]) > eps) out.push(q);
   }
-  g.dispose();
+  while (out.length > 2 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) <= eps) out.pop();
   return out;
 }
 
-const prism = (THREE, outer, holes, z0, z1, out) => extrude(THREE, [toShape(THREE, outer, holes)], z0, z1, out);
+/** Muka mendatar pada z: `outer` tolak `holes`; up = normal ke atas. */
+function face(THREE, outer, holes, z, up, out) {
+  const o = ccw(outer);
+  const hs = holes.map((h) => [...ccw(h)].reverse());
+  const v2 = (p) => p.map(([x, y]) => new THREE.Vector2(x, y));
+  const tris = THREE.ShapeUtils.triangulateShape(v2(o), hs.map(v2));
+  const pts = [o, ...hs].flat();
+  const emit = (a, b, c) => {
+    const cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const [p, q, r] = (cr >= 0) === up ? [a, b, c] : [a, c, b];
+    out.push(p[0], p[1], z, q[0], q[1], z, r[0], r[1], z);
+  };
+  // Simpang-T: earcut kadang-kadang membuat tepi segitiga yang melintasi bucu
+  // poligon lain yang segaris (lubang "4" dalam Bebas, sebaris dengan bucu
+  // luar). Bucu itu tidak dikongsi oleh segitiga, jadi dinding di situ tiada
+  // pasangan - Bambu melapor "non-manifold edges". Pecahkan segitiga di bucu
+  // yang terletak tepat atas tepinya.
+  const onEdge = (a, b, p) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    if (l2 < 1e-12) return false;
+    const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
+    if (t <= 1e-6 || t >= 1 - 1e-6) return false;
+    return Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / Math.sqrt(l2) < 1e-6;
+  };
+  const split = (a, b, c, depth = 0) => {
+    if (depth < 16) {
+      for (const [u, v, w] of [[a, b, c], [b, c, a], [c, a, b]]) {
+        const p = pts.find((q) => q !== u && q !== v && onEdge(u, v, q));
+        if (p) { split(u, p, w, depth + 1); split(p, v, w, depth + 1); return; }
+      }
+    }
+    emit(a, b, c);
+  };
+  for (const [i, j, k] of tris) split(pts[i], pts[j], pts[k]);
+}
+
+/** Dinding tegak sepanjang poligon dari z0 ke z1; outward = normal keluar dari poligon. */
+function wall(poly, z0, z1, outward, out) {
+  const p = ccw(poly);
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length];
+    const A0 = [a[0], a[1], z0], B0 = [b[0], b[1], z0], A1 = [a[0], a[1], z1], B1 = [b[0], b[1], z1];
+    if (outward) out.push(...A0, ...B0, ...B1, ...A0, ...B1, ...A1);
+    else out.push(...A0, ...B1, ...B0, ...A0, ...A1, ...B1);
+  }
+}
+
+/** Prisma tertutup: bentuk (outer tolak holes) dari z0 ke z1. */
+function solid(THREE, outer, holes, z0, z1, out) {
+  face(THREE, outer, holes, z0, false, out);
+  face(THREE, outer, holes, z1, true, out);
+  wall(outer, z0, z1, true, out);
+  for (const h of holes) wall(h, z0, z1, false, out);
+  return out;
+}
 
 /** Saiz luar base untuk n slot. */
 export function baseSize(n) {
@@ -155,20 +218,26 @@ export function buildBase(THREE, n, opts = {}) {
   if (!plan) {
     for (let i = 1; i < outer.length - 1; i++) push([...outer[0], 0], [...outer[i + 1], 0], [...outer[i], 0]);
   }
-  for (let i = 1; i < outer.length - 1; i++) push([...outer[0], C.floor], [...outer[i], C.floor], [...outer[i + 1], C.floor]);
-  for (let i = 0; i < outer.length; i++) {
-    const a = outer[i], b = outer[(i + 1) % outer.length];
-    push([...a, 0], [...b, 0], [...b, C.floor]);
-    push([...a, 0], [...b, C.floor], [...a, C.floor]);
-  }
-
-  // Poket di bawah plat (klip dan kaki suis), plat dengan lubang 14 mm, bibir.
+  // Satu jasad: dinding luar penuh, poket di bawah plat (klip dan kaki suis),
+  // plat dengan lubang 14 mm, bukaan bibir di atas.
   const plateTop = C.plateZ + C.plateT;
-  prism(THREE, outer, xs.map((x) => rrect(C.pocket, C.pocket, 0.6, x, 0)), C.floor, C.plateZ, tris);
-  prism(THREE, outer, xs.map((x) => rrect(fit.hole, fit.hole, 0.5, x, 0)), C.plateZ, plateTop, tris);
-  prism(THREE, outer, [rrect(L - 2 * C.rimT, D - 2 * C.rimT, C.baseR - C.rimT)], plateTop, C.top, tris);
+  const pockets = xs.map((x) => rrect(C.pocket, C.pocket, 0.6, x, 0));
+  const holes = xs.map((x) => rrect(fit.hole, fit.hole, 0.5, x, 0));
+  const opening = rrect(L - 2 * C.rimT, D - 2 * C.rimT, C.baseR - C.rimT);
+  wall(outer, 0, C.top, true, tris);
+  pockets.forEach((pk, i) => {
+    face(THREE, pk, [], C.floor, true, tris);                 // lantai poket
+    wall(pk, C.floor, C.plateZ, false, tris);
+    face(THREE, pk, [holes[i]], C.plateZ, false, tris);       // siling poket = bawah plat
+    wall(holes[i], C.plateZ, plateTop, false, tris);
+  });
+  face(THREE, opening, holes, plateTop, true, tris);          // atas plat
+  wall(opening, plateTop, C.top, false, tris);
+  face(THREE, outer, [opening], C.top, true, tris);           // atas bibir
 
-  // Telinga rantai kunci di hujung kiri, bertindih 2 mm ke dalam dinding pejal.
+  // Telinga rantai kunci di hujung kiri: jasad sendiri yang masuk 2 mm ke
+  // dinding pejal (dalam 3MF ia part sendiri; slicer menyatukannya).
+  const earTris = [];
   if (ear) {
     const E = C.ear;
     const xIn = -L / 2 + E.overlap, xOut = -L / 2 - (E.len - E.overlap);
@@ -178,10 +247,10 @@ export function buildBase(THREE, n, opts = {}) {
       const a = Math.PI / 2 + (i / 16) * Math.PI;
       pts.push([cx + r * Math.cos(a), r * Math.sin(a)]);
     }
-    prism(THREE, pts, [circle(E.hole / 2, cx, 0, 24)], 0, E.t, tris);
+    solid(THREE, pts, [circle(E.hole / 2, cx, 0, 24)], 0, E.t, earTris);
   }
 
-  return { tris, L, D, H: C.top, earLen: ear ? C.ear.len - C.ear.overlap : 0, deboss: Boolean(plan) };
+  return { tris, ear: earTris, L, D, H: C.top, earLen: ear ? C.ear.len - C.ear.overlap : 0, deboss: Boolean(plan) };
 }
 
 /**
@@ -193,12 +262,29 @@ export function buildKeycap(THREE, glyph, opts = {}) {
   const fit = FITS[opts.fit] || FITS.biasa;
   const body = [];
   const inner = C.cap - 2 * C.wall;
-  prism(THREE, rrect(C.cap, C.cap, C.capR), [rrect(inner, inner, C.capR - C.wall)], 0, C.skirtH, body);
-  prism(THREE, circle(C.stemD / 2), [cross(fit.crossL, fit.crossW)], 0, C.skirtH + 0.2, body);
-  prism(THREE, rrect(C.cap, C.cap, C.capR), [], C.skirtH, C.skirtH + C.roofT, body);
-  const letter = [];
   const z = C.skirtH + C.roofT;
-  if (glyph && glyph.length) extrude(THREE, glyph, z, z + C.letterH, letter);
+  const O = rrect(C.cap, C.cap, C.capR);
+  const I = rrect(inner, inner, C.capR - C.wall);
+  const S = circle(C.stemD / 2);
+  const X = cross(fit.crossL, fit.crossW);
+  // Satu jasad: skirt, stem dengan lubang palang, bumbung.
+  face(THREE, O, [I], 0, false, body);
+  face(THREE, S, [X], 0, false, body);
+  wall(O, 0, z, true, body);
+  wall(I, 0, C.skirtH, false, body);
+  wall(S, 0, C.skirtH, true, body);
+  wall(X, 0, C.skirtH, false, body);
+  face(THREE, I, [S], C.skirtH, false, body);                 // siling dalam skirt
+  face(THREE, X, [], C.skirtH, false, body);                  // hujung lubang palang
+  face(THREE, O, [], z, true, body);
+  // Huruf: jasad sendiri, duduk atas bumbung.
+  const letter = [];
+  for (const s of glyph || []) {
+    const { shape, holes } = s.extractPoints(6);
+    const outer = clean(shape.map((v) => [v.x, v.y]));
+    const hs = holes.map((h) => clean(h.map((v) => [v.x, v.y]))).filter((h) => h.length >= 3);
+    if (outer.length >= 3) solid(THREE, outer, hs, z, z + C.letterH, letter);
+  }
   return { body, letter, H: z + C.letterH };
 }
 

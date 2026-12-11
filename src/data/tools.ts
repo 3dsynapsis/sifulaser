@@ -254,7 +254,7 @@ export const TOOLS: ToolEntry[] = [
     title: 'Fidget Clicker',
     shortDescription: 'Taip nama, dapat clicker keycap 3D print.',
     description:
-      'Fidget clicker nama untuk 3D printer - taip nama, setiap huruf jadi satu keycap dengan suis papan kekunci, base ikut bilangan huruf dan telinga rantai kunci. Pilih warna base, keycap dan huruf, download 3MF berwarna untuk Bambu Studio atau STL, satu plate Bambu Lab A1.',
+      'Fidget clicker nama untuk 3D printer - taip nama, setiap huruf jadi satu keycap dengan suis papan kekunci, base ikut bilangan huruf dan telinga rantai kunci. Pilih warna base, keycap dan huruf, download 3MF untuk Bambu Studio (filament 1, 2, 3 sudah ditetapkan) atau STL, satu plate Bambu Lab A1.',
     href: '#/clicker',
     group: 'idea',
     variant: 'art',

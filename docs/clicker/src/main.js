@@ -28,6 +28,7 @@ const PARTS = [
   ['letter', 'Huruf', 3],
 ];
 
+const HEX = /^#[0-9a-f]{6}$/i;
 const DEFAULT = { names: 'INA\nSHAM', colors: { base: '#FFFFFF', cap: '#F5547C', letter: '#FFFFFF' }, fit: 'biasa', ear: true, view: 'siap' };
 
 function load() {
@@ -36,7 +37,7 @@ function load() {
     if (!s) return structuredClone(DEFAULT);
     return {
       names: typeof s.names === 'string' ? s.names : DEFAULT.names,
-      colors: { ...DEFAULT.colors, ...(s.colors || {}) },
+      colors: Object.fromEntries(Object.entries(DEFAULT.colors).map(([k, v]) => [k, HEX.test(s.colors?.[k]) ? s.colors[k] : v])),
       fit: FITS[s.fit] ? s.fit : 'biasa',
       ear: s.ear !== false,
       view: s.view === 'katil' ? 'katil' : 'siap',
@@ -53,7 +54,7 @@ const els = {
   names: $('names'), nameList: $('nameList'), nameWarn: $('nameWarn'), colors: $('colors'),
   fitSeg: $('fitSeg'), fitNote: $('fitNote'), ear: $('earChk'), shopping: $('shopping'),
   stage: $('stage3d'), hint: $('stageHint'), frame: $('frameBtn'), view: $('viewToggle'),
-  exportBtn: $('exportBtn'), exportDlg: $('exportDlg'), exportSummary: $('exportSummary'),
+  exportBtn: $('exportBtn'), exportDlg: $('exportDlg'), exportSummary: $('exportSummary'), slotList: $('slotList'),
   dl3mf: $('dl3mf'), dlStl: $('dlStl'), helpBtn: $('helpBtn'), helpDlg: $('helpDlg'), helpSteps: $('helpSteps'),
 };
 
@@ -104,11 +105,18 @@ function geoOf(key, tris) {
   }
   return geoCache.get(key);
 }
+// Satu bahan setiap bahagian; warna ditukar di tempat (tiada bahan baharu
+// setiap kali pemilih warna diseret).
 const mats = {};
-function mat(hex) {
-  if (!mats[hex]) mats[hex] = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.55, metalness: 0 });
-  return mats[hex];
+function mat(key) {
+  if (!mats[key]) mats[key] = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0 });
+  mats[key].color.set(state.colors[key]);
+  return mats[key];
 }
+const bed = new THREE.Mesh(new THREE.PlaneGeometry(C.bed, C.bed), new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.9 }));
+bed.position.z = -0.05;
+const grid = new THREE.GridHelper(C.bed, 16, 0x4a4d55, 0x3a3d44);
+grid.rotation.x = Math.PI / 2;
 const switchMat = new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.6 });
 const switchGeo = (() => {
   const g = new THREE.BoxGeometry(14.6, 14.6, 6.6);
@@ -129,7 +137,7 @@ function rebuild() {
       const n = chars.length;
       const y = (list.length - 1) / 2 * 36 - r * 36;
       const b = baseOf(n);
-      const base = new THREE.Mesh(geoOf(`b${n}|${state.fit}|${state.ear}`, b.tris), mat(state.colors.base));
+      const base = new THREE.Mesh(geoOf(`b${n}|${state.fit}|${state.ear}`, b.tris.concat(b.ear)), mat('base'));
       base.position.set(0, y, 0);
       root.add(base);
       slotX(n).forEach((x, i) => {
@@ -138,8 +146,8 @@ function rebuild() {
         root.add(sw);
         const k = capOf(chars[i]);
         const cap = new THREE.Group();
-        cap.add(new THREE.Mesh(geoOf(`kb${chars[i]}|${state.fit}`, k.body), mat(state.colors.cap)));
-        if (k.letter.length) cap.add(new THREE.Mesh(geoOf(`kl${chars[i]}|${font ? 1 : 0}`, k.letter), mat(state.colors.letter)));
+        cap.add(new THREE.Mesh(geoOf(`kb${chars[i]}|${state.fit}`, k.body), mat('cap')));
+        if (k.letter.length) cap.add(new THREE.Mesh(geoOf(`kl${chars[i]}|${font ? 1 : 0}`, k.letter), mat('letter')));
         cap.position.set(x, y, plateTop + C.rest);
         cap.userData.restZ = plateTop + C.rest;
         root.add(cap);
@@ -148,22 +156,17 @@ function rebuild() {
     });
   } else {
     const lay = layoutPlate(list);
-    const bed = new THREE.Mesh(new THREE.PlaneGeometry(C.bed, C.bed), new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.9 }));
-    bed.position.z = -0.05;
-    root.add(bed);
-    const grid = new THREE.GridHelper(C.bed, 16, 0x4a4d55, 0x3a3d44);
-    grid.rotation.x = Math.PI / 2;
-    root.add(grid);
+    root.add(bed, grid);
     for (const it of lay.items) {
       if (it.kind === 'base') {
-        const m = new THREE.Mesh(geoOf(`b${it.n}|${state.fit}|${state.ear}`, baseOf(it.n).tris), mat(state.colors.base));
+        const m = new THREE.Mesh(geoOf(`b${it.n}|${state.fit}|${state.ear}`, baseOf(it.n).tris.concat(baseOf(it.n).ear)), mat('base'));
         m.position.set(it.x, it.y, 0);
         root.add(m);
       } else {
         const k = capOf(it.ch);
         const g = new THREE.Group();
-        g.add(new THREE.Mesh(geoOf(`kb${it.ch}|${state.fit}`, k.body), mat(state.colors.cap)));
-        if (k.letter.length) g.add(new THREE.Mesh(geoOf(`kl${it.ch}|${font ? 1 : 0}`, k.letter), mat(state.colors.letter)));
+        g.add(new THREE.Mesh(geoOf(`kb${it.ch}|${state.fit}`, k.body), mat('cap')));
+        if (k.letter.length) g.add(new THREE.Mesh(geoOf(`kl${it.ch}|${font ? 1 : 0}`, k.letter), mat('letter')));
         g.position.set(it.x, it.y, 0);
         root.add(g);
       }
@@ -236,7 +239,8 @@ function showHint(text, ms = 3200) {
 // ---- panel -------------------------------------------------------------------
 
 function renderNames() {
-  const raw = state.names.split(/\r?\n/).filter((l) => l.trim());
+  // Baris yang akan jadi nama (selepas dibersihkan); baris tanda sahaja tidak dikira.
+  const raw = state.names.split(/\r?\n/).filter((l) => cleanName(l));
   const list = names();
   els.nameList.replaceChildren(...list.map((nm) => {
     const li = document.createElement('li');
@@ -250,7 +254,7 @@ function renderNames() {
   const warn = [];
   if (raw.length > C.maxNames) warn.push(`Paling banyak ${C.maxNames} nama satu plate. Nama ke-${C.maxNames + 1} dan seterusnya tidak dibuat.`);
   if (raw.some((l) => [...l.replace(/\s/g, '')].length > C.maxLetters)) warn.push(`Paling panjang ${C.maxLetters} huruf satu nama (muat katil A1).`);
-  if (raw.some((l) => /[^A-Za-z0-9\s★♥]/.test(l))) warn.push('Hanya huruf A-Z, nombor 0-9, ★ dan ♥. Tanda lain dibuang.');
+  if (state.names.split(/\r?\n/).some((l) => /[^A-Za-z0-9\s★♥]/.test(l))) warn.push('Hanya huruf A-Z, nombor 0-9, ★ dan ♥. Tanda lain dibuang atau ditukar.');
   els.nameWarn.hidden = !warn.length;
   els.nameWarn.textContent = warn.join(' ');
   renderShopping();
@@ -263,7 +267,15 @@ function renderColors() {
     const head = document.createElement('div');
     head.className = 'field-label';
     const name = PALETTE.find(([, hex]) => hex.toUpperCase() === state.colors[key].toUpperCase());
-    head.innerHTML = `<span>${label} <span class="muted">(filament ${fil})</span></span><span class="muted">${name ? name[0] : state.colors[key]}</span>`;
+    const left = document.createElement('span');
+    const tag = document.createElement('span');
+    tag.className = 'muted';
+    tag.textContent = `(filament ${fil})`;
+    left.append(`${label} `, tag);
+    const right = document.createElement('span');
+    right.className = 'muted';
+    right.textContent = name ? name[0] : state.colors[key];
+    head.append(left, right);
     const sw = document.createElement('div');
     sw.className = 'swatches';
     for (const [nm, hex] of PALETTE) {
@@ -361,7 +373,7 @@ function plateObjects() {
   const lay = layoutPlate(names());
   return lay.items.map((it) => {
     if (it.kind === 'base') {
-      return { name: `${it.name} base`, x: it.x, y: it.y, parts: [{ name: `${it.name} base`, tris: baseOf(it.n).tris, extruder: 1 }] };
+      return { name: `${it.name} base`, x: it.x, y: it.y, parts: [{ name: `${it.name} base`, tris: baseOf(it.n).tris, extruder: 1 }, { name: 'telinga rantai', tris: baseOf(it.n).ear, extruder: 1 }] };
     }
     const k = capOf(it.ch);
     return {
@@ -388,17 +400,26 @@ els.exportBtn.addEventListener('click', async () => {
   await fontReady;
   const list = names();
   if (!list.length) { showHint('Taip sekurang-kurangnya satu nama dahulu.'); return; }
+  // Tanpa fon, keycap A-Z/0-9 tiada huruf: jangan biar fail kosong dimuat turun.
+  if (!font && list.some((nm) => [...nm].some((ch) => /[A-Z0-9]/.test(ch)))) {
+    showHint('Fon huruf belum dimuat, jadi keycap akan kosong. Muat semula halaman dan cuba lagi.', 6000);
+    return;
+  }
   const keys = list.reduce((a, nm) => a + [...nm].length, 0);
-  els.exportSummary.textContent = `${list.join(', ')}: ${list.length} base dan ${keys} keycap, satu plate Bambu Lab A1 (256 x 256 mm).`;
+  els.exportSummary.textContent = `${list.join(', ')}: ${list.length} base dan ${keys} keycap, satu plate Bambu Lab A1 (256 x 256 mm). Muatkan filament:`;
+  els.slotList.replaceChildren(...PARTS.map(([key, label, fil]) => {
+    const li = document.createElement('li');
+    const sw = document.createElement('i');
+    sw.style.background = state.colors[key];
+    const nm = PALETTE.find(([, hex]) => hex.toUpperCase() === state.colors[key].toUpperCase());
+    li.append(`Slot ${fil}`, sw, `${nm ? nm[0] : state.colors[key]} - ${label.toLowerCase()}`);
+    return li;
+  }));
   els.exportDlg.showModal();
 });
 
 els.dl3mf.addEventListener('click', () => {
-  const data = build3mf({
-    objects: plateObjects(),
-    colors: [state.colors.base, state.colors.cap, state.colors.letter],
-    title: `Fidget Clicker ${names().join(' ')}`,
-  });
+  const data = build3mf({ objects: plateObjects(), title: `Fidget Clicker ${names().join(' ')}` });
   saveBlob(`${stem()}.3mf`, data, 'model/3mf');
 });
 
@@ -414,7 +435,7 @@ els.dlStl.addEventListener('click', () => {
 
 const HELP = [
   ['Taip nama', 'satu nama satu baris. Setiap huruf dapat satu slot dan satu keycap.'],
-  ['Export 3MF berwarna', 'dan buka dalam Bambu Studio. Base filament 1, keycap filament 2, huruf filament 3.'],
+  ['Export 3MF', 'dan buka dalam Bambu Studio. Base filament 1, keycap filament 2, huruf filament 3 - muatkan warna pilihan dalam slot itu.'],
   ['Cetak', 'PLA, lapisan 0.2 mm, tanpa support. Semua bahagian dicetak tegak seperti dalam fail.'],
   ['Pasang suis', 'tekan suis MX ke lubang base dari atas sampai berbunyi klik.'],
   ['Pasang keycap', 'tekan keycap ke stem suis. Longgar? Export semula dengan kelonggaran Ketat.'],

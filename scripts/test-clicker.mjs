@@ -7,7 +7,8 @@
 //   * huruf berlubang (A, B, O, 8) kekal berlubang; M dan W muat atas keycap.
 //   * nama dibersihkan: huruf besar, A-Z 0-9 ★ ♥, paling banyak 10 huruf.
 //   * 4 nama 10 huruf muat satu plate Bambu Lab A1.
-//   * 3MF: zip sah, part base/keycap/huruf pada filament 1/2/3, warna filament.
+//   * 3MF: zip sah, part base/keycap/huruf pada filament 1/2/3, format yang Bambu
+//     Studio 2.9 terima tanpa merosakkan preset (lihat docs/clicker/src/threemf.js).
 
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -41,21 +42,29 @@ const volume = (t) => {
   }
   return v;
 };
-/** Setiap tepi berarah mesti ada pasangan terbalik: jasad tertutup, arah konsisten. */
+/**
+ * Manifold seperti Bambu Studio menyemaknya: setiap tepi dikongsi TEPAT dua
+ * segitiga, sekali setiap arah (normal konsisten), tiada segitiga luas sifar.
+ * Pulangkan bilangan tepi/segitiga yang rosak. (Semakan lama hanya mengira
+ * pasangan arah, jadi tepi yang dikongsi 4 muka lulus - Bambu tidak.)
+ */
 const closed = (t) => {
   const key = (i) => `${Math.round(t[i] * 1e4)},${Math.round(t[i + 1] * 1e4)},${Math.round(t[i + 2] * 1e4)}`;
   const edges = new Map();
+  let bad = 0;
   for (let i = 0; i < t.length; i += 9) {
     const v = [key(i), key(i + 3), key(i + 6)];
+    const ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], uz = t[i + 5] - t[i + 2];
+    const vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1], vz = t[i + 8] - t[i + 2];
+    if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-9) bad++;
     for (let k = 0; k < 3; k++) {
       const e = `${v[k]}>${v[(k + 1) % 3]}`;
       edges.set(e, (edges.get(e) || 0) + 1);
     }
   }
-  let bad = 0;
   for (const [e, n] of edges) {
     const [a, b] = e.split('>');
-    if ((edges.get(`${b}>${a}`) || 0) !== n) bad++;
+    if (n !== 1 || (edges.get(`${b}>${a}`) || 0) !== 1) bad++;
   }
   return bad;
 };
@@ -78,14 +87,15 @@ for (const n of [1, 4]) {
   for (const ear of [true, false]) {
     const b = G.buildBase(THREE, n, { ear });
     check(`base ${n} slot${ear ? ' + telinga' : ''}: isipadu positif`, volume(b.tris) > 0, volume(b.tris));
-    check(`base ${n} slot${ear ? ' + telinga' : ''}: tertutup`, closed(b.tris) === 0, closed(b.tris));
+    check(`base ${n} slot${ear ? ' + telinga' : ''}: manifold`, closed(b.tris) === 0 && closed(b.ear) === 0, `${closed(b.tris)}/${closed(b.ear)}`);
+    check(`base ${n} slot: telinga ${ear ? 'ada' : 'tiada'}`, ear ? b.ear.length > 0 : b.ear.length === 0);
   }
 }
 check('base 4 slot ada "sifulaser" di bawah', G.buildBase(THREE, 4).deboss === true);
 check('base 1 slot terlalu kecil untuk tulisan', G.buildBase(THREE, 1).deboss === false);
-for (const ch of ['A', 'B', 'O', '8', 'M', 'W', '★', '♥']) {
+for (const ch of [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', '★', '♥']) {
   const k = G.buildKeycap(THREE, G.glyphShapes(THREE, font, ch));
-  check(`keycap ${ch}: badan dan huruf tertutup, isipadu positif`,
+  check(`keycap ${ch}: badan dan huruf manifold, isipadu positif`,
     closed(k.body) === 0 && closed(k.letter) === 0 && volume(k.body) > 0 && volume(k.letter) > 0,
     `${closed(k.body)}/${closed(k.letter)} ${volume(k.letter).toFixed(1)}`);
 }
@@ -117,9 +127,9 @@ check('keycap sebaris dengan slot basenya', caps.every((x, i) => near(x - base.x
 
 console.log('3MF');
 const objects = two.items.map((it) => (it.kind === 'base'
-  ? { name: `${it.name} base`, x: it.x, y: it.y, parts: [{ name: 'base', tris: G.buildBase(THREE, it.n).tris, extruder: 1 }] }
+  ? { name: `${it.name} base`, x: it.x, y: it.y, parts: [{ name: 'base', tris: G.buildBase(THREE, it.n).tris, extruder: 1 }, { name: 'telinga', tris: G.buildBase(THREE, it.n).ear, extruder: 1 }] }
   : (() => { const k = G.buildKeycap(THREE, G.glyphShapes(THREE, font, it.ch)); return { name: it.ch, x: it.x, y: it.y, parts: [{ name: 'keycap', tris: k.body, extruder: 2 }, { name: 'huruf', tris: k.letter, extruder: 3 }] }; })()));
-const zip = M.build3mf({ objects, colors: ['#ffffff', '#F5547C', '#000000'] });
+const zip = M.build3mf({ objects });
 // Baca ZIP (tanpa mampatan) melalui direktori tengah.
 const dv = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
 const files = {};
@@ -135,17 +145,21 @@ for (let i = 0; i < count; i++) {
   void size;
   p += 46 + nameLen + extra + cmt;
 }
-for (const f of ['[Content_Types].xml', '_rels/.rels', '3D/3dmodel.model', '3D/_rels/3dmodel.model.rels', '3D/Objects/object_1.model', 'Metadata/model_settings.config', 'Metadata/project_settings.config']) {
+for (const f of ['[Content_Types].xml', '_rels/.rels', '3D/3dmodel.model', '3D/_rels/3dmodel.model.rels', '3D/Objects/object_1.model', 'Metadata/model_settings.config']) {
   check(`ada ${f}`, f in files);
 }
 const settings = files['Metadata/model_settings.config'] || '';
-check('7 keycap x 2 part + 2 base = 16 part', (settings.match(/<part /g) || []).length === 16);
+check('7 keycap x 2 part + 2 base x 2 part = 18 part', (settings.match(/<part /g) || []).length === 18);
 check('base filament 1, keycap filament 2, huruf filament 3',
   /name" value="base"\/>\s*<metadata key="matrix"[^>]*>\s*<metadata key="extruder" value="1"/.test(settings)
   && /name" value="keycap"\/>\s*<metadata key="matrix"[^>]*>\s*<metadata key="extruder" value="2"/.test(settings)
   && /name" value="huruf"\/>\s*<metadata key="matrix"[^>]*>\s*<metadata key="extruder" value="3"/.test(settings));
-const proj = JSON.parse(files['Metadata/project_settings.config'] || '{}');
-check('warna filament ikut pilihan', JSON.stringify(proj.filament_colour) === JSON.stringify(['#FFFFFF', '#F5547C', '#000000']));
+const objs = files['3D/Objects/object_1.model'] || '';
+// Bambu 2.9 membuang filament setiap part bila ada warna 3MF teras (diuji).
+check('tiada basematerials / colorgroup (Bambu buang filament part)', !/basematerials|colorgroup|pid=/.test(objs));
+// Bambu: fail yang mengaku "BambuStudio" tanpa preset penuh merosakkan preset pengguna.
+check('tidak mengaku dibuat oleh Bambu Studio, tiada project_settings',
+  !/BambuStudio-/.test(files['3D/3dmodel.model'] || '') && !('Metadata/project_settings.config' in files));
 const items = [...(files['3D/3dmodel.model'] || '').matchAll(/<item [^>]*transform="([^"]+)"/g)].map((m) => m[1].split(' ').map(Number));
 check('semua objek di atas katil 256 x 256', items.length === 9 && items.every((t) => t[9] > 0 && t[9] < 256 && t[10] > 0 && t[10] < 256 && t[11] === 0));
 

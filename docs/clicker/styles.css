@@ -51,3 +51,7 @@ textarea#names:focus { outline: none; border-color: var(--accent); }
 .file-btn b { font-size: 14px; }
 .file-btn span { font-weight: 400; font-size: 12px; opacity: .85; }
 .ghost.wide { width: 100%; }
+.color-list { display: grid; gap: 12px; }
+.slot-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.slot-list li { display: flex; align-items: center; gap: 8px; }
+.slot-list i { width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--line-strong); flex: none; }

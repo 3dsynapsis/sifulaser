@@ -3,7 +3,7 @@ import { ArrowLeft, ExternalLink, Keyboard } from 'lucide-react'
 /**
  * Fidget Clicker (bos, 11 Disember 2026) ialah aplikasi statik yang dihidangkan
  * dari `docs/clicker/`: taip nama, dapat base (satu slot suis setiap huruf) dan
- * keycap berhuruf, satu plate Bambu Lab A1, 3MF berwarna atau STL. Reka bentuk
+ * keycap berhuruf, satu plate Bambu Lab A1, 3MF (filament 1, 2, 3) atau STL. Reka bentuk
  * SifuLaser sendiri yang muat suis papan kekunci MX biasa. Dimuatkan dalam
  * iframe supaya jenama dan navigasi SifuLaser kekal.
  *

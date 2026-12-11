@@ -1,13 +1,23 @@
-// Fail 3MF berwarna untuk Bambu Studio: satu plate, setiap objek (base, keycap)
-// ada bahagian (part) sendiri dengan nombor filament - base = 1, keycap = 2,
-// huruf = 3 - dan warna filament dalam project_settings. Bila dibuka, Bambu
-// Studio terus tahu bahagian mana warna apa; tiada "Change Filament" satu-satu.
+// Fail 3MF untuk Bambu Studio: satu plate, setiap objek (base, keycap) ada
+// bahagian (part) sendiri dengan nombor filament - base = 1, keycap = 2,
+// huruf = 3. Bila dibuka, Bambu Studio terus tahu bahagian mana filament apa;
+// tiada "Change Filament" satu-satu. WARNA ikut filament yang dimuatkan dalam
+// slot 1, 2, 3 (AMS) - alat memberitahu warna mana masuk slot mana.
 //
-// Susun atur fail ikut 3MF Bambu Studio (core + production extension):
+// Diuji dalam Bambu Studio 2.9 pada 11 Dis 2026, lima versi fail:
+//   * mengaku "BambuStudio" + project_settings separuh: warna masuk, TETAPI
+//     amaran "Customized Preset" dan preset printer pengguna diganti preset
+//     separuh kosong (diameter nozzle hilang). Ditolak.
+//   * 3MF biasa (fail ini): "geometry data and color data only" - preset
+//     pengguna kekal, objek, part dan filament setiap part dibaca dari
+//     model_settings.config, kedudukan tengah katil betul.
+//   * 3MF biasa + basematerials, atau + m:colorgroup setiap segitiga: Bambu
+//     membuang filament setiap part (semua jadi 1) dan warna tidak dibaca.
+//     Jadi JANGAN tambah warna 3MF teras di sini.
+//
 //   3D/3dmodel.model           objek komposit + build (kedudukan atas katil)
 //   3D/Objects/object_1.model  semua mesh
 //   Metadata/model_settings.config   nama, filament setiap part, plate 1
-//   Metadata/project_settings.config warna filament
 //
 // Tulen: tiada DOM. makeZip dipinjam dari Puzzle.
 
@@ -55,11 +65,10 @@ const uuid = (n, tag) => `${tag}${String(n).padStart(4, '0')}-5f1c-4c1a-9d2e-51f
 /**
  * @param objects [{ name, x, y, parts: [{ name, tris, extruder }] }] - x, y
  *   ialah kedudukan atas katil (mm, berpusat di tengah katil)
- * @param colors  ['#RRGGBB', ...] warna filament 1, 2, 3...
  * @param bed     saiz katil (A1 = 256)
  * @returns Uint8Array fail .3mf
  */
-export function build3mf({ objects, colors, bed = 256, title = 'SifuLaser Fidget Clicker' }) {
+export function build3mf({ objects, bed = 256, title = 'SifuLaser Fidget Clicker' }) {
   const meshes = [];
   const comps = [];
   let nextId = 1;
@@ -80,8 +89,7 @@ export function build3mf({ objects, colors, bed = 256, title = 'SifuLaser Fidget
   const c = bed / 2;
   const mainXml = '<?xml version="1.0" encoding="UTF-8"?>\n'
     + '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p">\n'
-    + ' <metadata name="Application">BambuStudio-02.04.00.70</metadata>\n'
-    + ' <metadata name="BambuStudio:3mfVersion">1</metadata>\n'
+    + ' <metadata name="Application">SifuLaser Fidget Clicker</metadata>\n'
     + ` <metadata name="Title">${esc(title)}</metadata>\n`
     + ' <metadata name="Designer">sifulaser.com</metadata>\n'
     + ' <resources>\n'
@@ -100,13 +108,6 @@ export function build3mf({ objects, colors, bed = 256, title = 'SifuLaser Fidget
     + comps.map((o, k) => `    <model_instance>\n      <metadata key="object_id" value="${o.id}"/>\n      <metadata key="instance_id" value="0"/>\n      <metadata key="identify_id" value="${1000 + k}"/>\n    </model_instance>\n`).join('')
     + '  </plate>\n</config>\n';
 
-  const project = JSON.stringify({
-    filament_colour: colors.map((h) => h.toUpperCase()),
-    filament_type: colors.map(() => 'PLA'),
-    filament_settings_id: colors.map(() => 'Bambu PLA Basic @BBL A1'),
-    printer_model: 'Bambu Lab A1',
-  }, null, 4);
-
   const files = [
     { name: '[Content_Types].xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>\n <Default Extension="png" ContentType="image/png"/>\n <Default Extension="config" ContentType="text/xml"/>\n</Types>\n') },
     { name: '_rels/.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n <Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n</Relationships>\n') },
@@ -114,7 +115,6 @@ export function build3mf({ objects, colors, bed = 256, title = 'SifuLaser Fidget
     { name: '3D/_rels/3dmodel.model.rels', data: enc.encode(`<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n <Relationship Target="${objFile}" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n</Relationships>\n`) },
     { name: objFile.slice(1), data: enc.encode(objXml) },
     { name: 'Metadata/model_settings.config', data: enc.encode(settings) },
-    { name: 'Metadata/project_settings.config', data: enc.encode(project) },
   ];
   return makeZip(files);
 }

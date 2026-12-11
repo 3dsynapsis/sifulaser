@@ -6,7 +6,7 @@
 <title>Fidget Clicker - taip nama, dapat base dan keycap untuk cetak 3D</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>&#9000;</text></svg>">
 <!-- Fidget Clicker (bos, 11 Disember 2026): taip nama, keluar base (satu slot
-     setiap huruf) dan keycap berhuruf, satu plate Bambu Lab A1, 3MF berwarna
+     setiap huruf) dan keycap berhuruf, satu plate Bambu Lab A1, 3MF (filament 1, 2, 3)
      atau STL. Rangka dan gaya dikongsi dengan Tray / Box Maker 3D Print. -->
 <link rel="stylesheet" href="/tray/styles.css">
 <link rel="stylesheet" href="styles.css">
@@ -61,7 +61,10 @@
 
       <details class="group" open>
         <summary>Warna</summary>
-        <div class="group-body" id="colors"></div>
+        <div class="group-body">
+          <div id="colors" class="color-list"></div>
+          <p class="muted small">Dalam Bambu Studio, muatkan filament warna ini dalam slot 1, 2 dan 3 (AMS). Warna ikut slot, bukan fail.</p>
+        </div>
       </details>
 
       <details class="group">
@@ -88,9 +91,10 @@
   <form method="dialog" class="dlg-body">
     <h2>Download untuk cetak 3D</h2>
     <p class="muted" id="exportSummary"></p>
+    <ul class="slot-list" id="slotList"></ul>
     <button class="primary wide file-btn" id="dl3mf" value="3mf">
-      <b>3MF berwarna</b>
-      <span>Buka terus dalam Bambu Studio. Base, keycap dan huruf sudah ada filament 1, 2, 3 dan warnanya.</span>
+      <b>3MF untuk Bambu Studio</b>
+      <span>Buka terus. Base, keycap dan huruf sudah ditetapkan ke filament 1, 2, 3 - tak perlu Change Filament satu-satu.</span>
     </button>
     <button class="ghost wide file-btn" id="dlStl" value="stl">
       <b>STL satu plate</b>
