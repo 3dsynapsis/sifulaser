@@ -194,6 +194,7 @@ const mainJs = readFileSync(join(root, 'clicker/src/main.js'), 'utf8');
 const vHtml = /src\/main\.js\?v=([\w.-]+)/.exec(html)?.[1];
 const vImports = [...mainJs.matchAll(/from '\.\/(?:geom|threemf)\.js\?v=([\w.-]+)'/g)].map((m) => m[1]);
 check(`?v= sama dalam index.html dan import main.js (${vHtml})`, Boolean(vHtml) && vImports.length === 2 && vImports.every((v) => v === vHtml), vImports.join(','));
+check('styles.css juga membawa ?v= yang sama', html.includes(`styles.css?v=${vHtml}`));
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);
