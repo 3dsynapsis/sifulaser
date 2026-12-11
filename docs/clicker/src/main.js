@@ -9,8 +9,8 @@ import opentype from '/boxmaker/vendor/opentype.module.js';
 import { trianglesToStl } from '/tray/src/geom/tray3d.js';
 import {
   CLICKER, FITS, FONTS, fontById, DEFAULT_FONT, SHAPES, shapeById, letterHalf, buildBase, buildKeycap, glyphShapes, layoutPlate, cleanName, slotX,
-} from './geom.js?v=20261211f'; // NAIKKAN ?v bersama index.html
-import { build3mf } from './threemf.js?v=20261211f';
+} from './geom.js?v=20261211g'; // NAIKKAN ?v bersama index.html
+import { build3mf } from './threemf.js?v=20261211g';
 
 const C = CLICKER;
 const KEY = 'sifulaser.clicker.v1';

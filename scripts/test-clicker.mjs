@@ -76,7 +76,7 @@ for (const n of [1, 3, 4, 10]) {
   check(`${n} slot: ${L.toFixed(1)} x ${D.toFixed(1)} mm`, near(L, n * 20.5 + 2.9) && near(D, 23.4));
 }
 check('jarak slot 20.5 mm', near(G.slotX(4)[1] - G.slotX(4)[0], 20.5));
-check('lubang suis biasa 14.0 mm, plat 1.5 mm (piawai MX)', G.FITS.biasa.hole === 14 && C.plateT === 1.5);
+check('lubang suis biasa 14.15 mm (longgar 0.15 dari piawai 14, bos 11 Dis), plat 1.5 mm', G.FITS.biasa.hole === 14.15 && C.plateT === 1.5);
 check('ruang bawah plat >= 6.8 mm (badan suis 3.5 + kaki 3.3)', C.plateZ - C.floor >= 6.8 - 1e-9);
 // Cetakan pertama (11 Dis 2026): poket 15.6 mm keliling membuat tepi lubang
 // terjulur atas udara. Sekarang ruang bawah plat = lubang + takuk klip sahaja.
@@ -89,7 +89,7 @@ check('4 takuk klip, setiap satu jambatan 6 mm, dalam 1 mm', G.switchCavity(14).
 check('keycap muat dalam bibir dengan ruang 0.7 mm', near((G.baseSize(1).D - 2 * C.rimT - C.cap) / 2, 0.7));
 check('skirt keycap (dalam 16.2) melepasi badan suis 15.6 bila ditekan', C.cap - 2 * C.wall > 15.6);
 // Cetakan bos 11 Dis 2026: suis nampak di celah keycap dan base; siling dalam keycap berjuntai.
-check('bibir base menutup badan suis: bawah keycap masuk >= 1 mm ke dalam bibir', C.top - (C.plateZ + C.plateT + C.rest) >= 1);
+check('bibir base sama paras atau atas bawah keycap (celah suis tidak nampak)', C.top - (C.plateZ + C.plateT + C.rest) >= 0);
 check('siling dalam keycap serong: jambatan ke stem <= 3.5 mm', (C.ceilInner - C.stemD) / 2 <= 3.5);
 check('serong siling 45 darjah, bermula >= 1.5 mm dari bawah skirt', C.skirtH - (C.cap - 2 * C.wall - C.ceilInner) / 2 >= 1.5);
 
@@ -119,7 +119,7 @@ for (const n of [1, 4]) {
   }
   check('lubang tolak suis di bawah setiap slot (4 slot)', floorHoles === 4);
 }
-check('tinggi base <= 18 mm (pilihan A)', C.top <= 18);
+check('tinggi base 16.5 mm (pilihan 2 bos)', C.top === 16.5);
 for (const ch of [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', '★', '♥']) {
   const k = G.buildKeycap(THREE, G.glyphShapes(THREE, font, ch));
   check(`keycap ${ch}: badan dan huruf manifold, isipadu positif`,

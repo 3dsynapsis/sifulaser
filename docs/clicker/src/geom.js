@@ -37,7 +37,10 @@ export const CLICKER = {
   // Atas bibir base: bawah keycap (plat + 6.8) masuk 1.4 mm ke dalam bibir supaya
   // badan suis tidak nampak (cetakan bos 11 Dis 2026). Keycap kekal dicetak tegak
   // dengan huruf timbul (pilihan A bos), jadi base ~17.7 mm, bukan 16 seperti asal.
-  top: 17.7,
+  // Bos 11 Dis 2026 (pilihan 2): 16.5 mm - bibir 0.2 mm atas bawah keycap
+  // (plat + 6.8 = 16.3), celah suis hampir tidak nampak. 17.7 menyorok penuh
+  // tetapi terlalu tinggi berbanding base asal 16 mm.
+  top: 16.5,
   ceilInner: 12.4, // siling dalam keycap: serong 45 darjah dari dinding skirt ke petak ini
   // Bawah plat: ruang 14 mm sama dengan lubang (dinding lurus, tiada tepi
   // terjulur) + takuk kecil di tengah setiap sisi untuk klip suis. Siling takuk
@@ -63,9 +66,11 @@ export const CLICKER = {
 
 // Kelonggaran suis: lubang plat (mm) dan palang stem keycap (panjang x lebar).
 export const FITS = {
-  ketat: { hole: 13.9, crossL: 4.05, crossW: 1.25, label: 'Ketat' },
-  biasa: { hole: 14.0, crossL: 4.1, crossW: 1.35, label: 'Biasa' },
-  longgar: { hole: 14.1, crossL: 4.2, crossW: 1.45, label: 'Longgar' },
+  // Lubang dilonggarkan 0.15 mm (bos 11 Dis 2026: suis ketat masuk base cetakan
+  // pertama). Klip suis masih memegang kerana takuk 1 mm.
+  ketat: { hole: 14.05, crossL: 4.05, crossW: 1.25, label: 'Ketat' },
+  biasa: { hole: 14.15, crossL: 4.1, crossW: 1.35, label: 'Biasa' },
+  longgar: { hole: 14.25, crossL: 4.2, crossW: 1.45, label: 'Longgar' },
 };
 
 const ARC = 8; // segmen setiap bucu bulat
