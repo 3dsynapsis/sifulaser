@@ -73,7 +73,7 @@ console.log('saiz base');
 const C = G.CLICKER;
 for (const n of [1, 3, 4, 10]) {
   const { L, D } = G.baseSize(n);
-  check(`${n} slot: ${L.toFixed(1)} x ${D.toFixed(1)} mm`, near(L, n * 20.5 + 2.9) && near(D, 23.4));
+  check(`${n} slot: ${L.toFixed(1)} x ${D.toFixed(1)} mm`, near(L, (n - 1) * 20.5 + 23) && near(D, 23));
 }
 check('jarak slot 20.5 mm', near(G.slotX(4)[1] - G.slotX(4)[0], 20.5));
 check('lubang suis biasa 14.15 mm (longgar 0.15 dari piawai 14, bos 11 Dis), plat 1.5 mm', G.FITS.biasa.hole === 14.15 && C.plateT === 1.5);
@@ -86,7 +86,24 @@ for (const fit of Object.keys(G.FITS)) {
   check(`${fit}: ruang bawah plat tiada tepi terjulur selain takuk klip`, near(ext(cv.high), G.FITS[fit].hole / 2) && near(ext(cv.low), G.FITS[fit].hole / 2 + C.notchD));
 }
 check('4 takuk klip, setiap satu jambatan 6 mm, dalam 1 mm', G.switchCavity(14).notches.length === 4 && C.notchW === 6 && C.notchD === 1);
-check('keycap muat dalam bibir dengan ruang 0.7 mm', near((G.baseSize(1).D - 2 * C.rimT - C.cap) / 2, 0.7));
+check('keycap muat dalam cawan dengan ruang 0.5 mm', near((G.baseSize(1).D - 2 * C.rimT - C.cap) / 2, 0.5));
+// Cawan berasingan setiap slot (bos 11 Dis 2026): dinding pemisah boleh dicetak (>= 1 mm),
+// dan dinding nipis di pinggang tepi beralun masih >= 1.2 mm.
+check(`dinding pemisah antara cawan ${(C.pitch - C.cap - 2 * C.gap).toFixed(1)} mm (>= 1 mm)`, C.pitch - C.cap - 2 * C.gap >= 1 - 1e-9);
+{
+  const ol = G.baseOutline(3);
+  const op = G.slotOpening(G.slotX(3)[1]);
+  let minD = Infinity;
+  for (const [ax, ay] of op) for (let i = 0; i < ol.length; i++) {
+    const [bx, by] = ol[i], [cx, cy] = ol[(i + 1) % ol.length];
+    const dx = cx - bx, dy = cy - by, l2 = dx * dx + dy * dy;
+    const t = Math.max(0, Math.min(1, ((ax - bx) * dx + (ay - by) * dy) / l2));
+    minD = Math.min(minD, Math.hypot(ax - bx - t * dx, ay - by - t * dy));
+  }
+  check(`dinding luar paling nipis (di pinggang) ${minD.toFixed(2)} mm >= 1.2`, minD >= 1.2);
+  const area = ol.reduce((a, p, i) => { const q = ol[(i + 1) % ol.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0);
+  check('garis luar base CCW dan tiada titik berulang', area > 0 && ol.every((p, i) => { const q = ol[(i + 1) % ol.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6; }));
+}
 check('skirt keycap (dalam 16.2) melepasi badan suis 15.6 bila ditekan', C.cap - 2 * C.wall > 15.6);
 // Cetakan bos 11 Dis 2026: suis nampak di celah keycap dan base; siling dalam keycap berjuntai.
 check('bibir base sama paras atau atas bawah keycap (celah suis tidak nampak)', C.top - (C.plateZ + C.plateT + C.rest) >= 0);

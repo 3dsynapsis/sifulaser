@@ -25,7 +25,7 @@ export const CLICKER = {
   pitch: 20.5,     // jarak tengah ke tengah slot
   cap: 18.4,       // lebar keycap
   capR: 3.6,       // jejari bucu keycap
-  gap: 0.7,        // ruang keycap ke bibir base
+  gap: 0.5,        // ruang keycap ke dinding cawan (0.7 dulu; 0.5 beri dinding pemisah 1.1 mm)
   rimT: 1.8,       // tebal bibir base
   baseR: 5,        // jejari bucu luar base
   // Bos 11 Dis 2026: tulisan "sifulaser" TIDAK perlu di bawah base clicker (berbeza
@@ -290,6 +290,36 @@ export function baseSize(n) {
   };
 }
 
+/**
+ * Garis luar base: satu petak bucu bulat (D x D) setiap slot, bercantum - tepi
+ * beralun macam base asal (bos 11 Dis 2026: "cawan" sendiri setiap huruf).
+ * Bucu bulat bersebelahan bertemu di satu titik "pinggang". CCW.
+ */
+export function baseOutline(n) {
+  const C = CLICKER;
+  const { D } = baseSize(n);
+  const h = D / 2, r = C.baseR, c = h - r, xs = slotX(n);
+  const notchA = Math.acos(Math.min(1, (C.pitch / 2 - c) / r)); // sudut titik pinggang
+  const arc = (cx, cy, a0, a1, out, skipFirst) => {
+    const steps = Math.max(2, Math.ceil((Math.abs(a1 - a0) / (Math.PI / 2)) * ARC));
+    for (let i = skipFirst ? 1 : 0; i <= steps; i++) {
+      const a = a0 + ((a1 - a0) * i) / steps;
+      out.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+    }
+  };
+  // Atas, kiri ke kanan.
+  const top = [];
+  xs.forEach((x, i) => {
+    arc(x - c, c, i === 0 ? Math.PI : Math.PI - notchA, Math.PI / 2, top, i > 0);
+    arc(x + c, c, Math.PI / 2, i === n - 1 ? 0 : notchA, top, false);
+  });
+  const bottom = top.map(([x, y]) => [x, -y]);
+  return [...bottom, ...top.reverse()];
+}
+
+/** Bukaan cawan setiap slot (tempat keycap). */
+export const slotOpening = (x) => rrect(CLICKER.cap + 2 * CLICKER.gap, CLICKER.cap + 2 * CLICKER.gap, CLICKER.capR + CLICKER.gap, x, 0);
+
 /** Pusat x setiap slot. */
 export const slotX = (n) => Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * CLICKER.pitch);
 
@@ -303,7 +333,7 @@ export function buildBase(THREE, n, opts = {}) {
   const ear = opts.ear !== false;
   const { L, D } = baseSize(n);
   const xs = slotX(n);
-  const outer = rrect(L, D, C.baseR);
+  const outer = baseOutline(n);
   const tris = [];
 
   // Lantai dengan lubang tolak suis di bawah setiap slot.
@@ -315,7 +345,7 @@ export function buildBase(THREE, n, opts = {}) {
   const plateTop = C.plateZ + C.plateT;
   const cav = xs.map((x) => switchCavity(fit.hole, x));
   const holes = cav.map((c) => c.high);
-  const opening = rrect(L - 2 * C.rimT, D - 2 * C.rimT, C.baseR - C.rimT);
+  const openings = xs.map((x) => slotOpening(x));
   wall(outer, 0, C.top, true, tris);
   for (const c of cav) {
     face(THREE, c.low, [push[cav.indexOf(c)]], C.floor, true, tris); // lantai ruang suis
@@ -323,9 +353,11 @@ export function buildBase(THREE, n, opts = {}) {
     for (const n of c.notches) face(THREE, n, [], C.plateZ, false, tris); // siling takuk (jambatan)
     wall(c.high, C.plateZ, plateTop, false, tris);
   }
-  face(THREE, opening, holes, plateTop, true, tris);          // atas plat
-  wall(opening, plateTop, C.top, false, tris);
-  face(THREE, outer, [opening], C.top, true, tris);           // atas bibir
+  openings.forEach((op, i) => {
+    face(THREE, op, [holes[i]], plateTop, true, tris);        // atas plat
+    wall(op, plateTop, C.top, false, tris);
+  });
+  face(THREE, outer, openings, C.top, true, tris);            // atas bibir dan dinding pemisah
 
   // Telinga rantai kunci di hujung kiri: jasad sendiri yang masuk 2 mm ke
   // dinding pejal (dalam 3MF ia part sendiri; slicer menyatukannya).
