@@ -211,8 +211,18 @@ function loft(A, z0, B, z1, out) {
   }
 }
 
-/** Lebar permukaan rata di atas keycap (selepas tirus dan lengkung). */
+/** Lebar permukaan rata di atas keycap Lengkung (selepas tirus dan lengkung). */
 export const capFlat = () => CLICKER.cap - 2 * (CLICKER.capTaper + CLICKER.capFillet);
+
+/** Titik p di dalam poligon (ray casting). */
+function inside(poly, x, y) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
 
 /** Prisma tertutup: bentuk (outer tolak holes) dari z0 ke z1. */
 function solid(THREE, outer, holes, z0, z1, out) {
@@ -290,42 +300,197 @@ export function buildBase(THREE, n, opts = {}) {
   return { tris, ear: earTris, L, D, H: C.top, earLen: ear ? C.ear.len - C.ear.overlap : 0, deboss: Boolean(plan) };
 }
 
+// ---- Bentuk keycap ------------------------------------------------------------
+//
+// Bos, 11 Dis 2026: "tambah lagi pilihan bentuk keycap".
+//
+//   PROFIL (tapak petak, skirt sama): hanya kulit luar di atas yang berbeza,
+//   jadi suis dan base muat sama seperti asal.
+//
+//   KEPINGAN (bulat, hati): tiada skirt - skirt bulat/hati yang muat badan suis
+//   15.6 mm tidak muat jarak slot 20.5 mm. Kepingan duduk atas batang kon 45 darjah
+//   yang bermula 4 mm atas hujung stem (tidak melanggar suis bila ditekan penuh),
+//   jadi dicetak tegak TANPA support; tepi kepingan terjulur <= 2.5 mm.
+
+const N_TILE = 64; // bucu setiap gelang kepingan (sama sudut untuk loft)
+
+/** Hati, lebar `w`, dipusatkan di sentroidnya. */
+function heartOutline(w) {
+  const pts = [];
+  for (let i = 0; i < 200; i++) {
+    const t = (i / 200) * Math.PI * 2;
+    pts.push([16 * Math.sin(t) ** 3, 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)]);
+  }
+  const xs = pts.map((p) => p[0]);
+  const k = w / (Math.max(...xs) - Math.min(...xs));
+  let A = 0, cx = 0, cy = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length];
+    const cr = x0 * y1 - x1 * y0;
+    A += cr; cx += (x0 + x1) * cr; cy += (y0 + y1) * cr;
+  }
+  cx /= 3 * A; cy /= 3 * A;
+  const base = ccw(pts.map(([x, y]) => [(x - cx) * k, (y - cy) * k]));
+  // Sentroid terlalu dekat lekuk atas: turunkan pusat ke titik yang memberi
+  // petak huruf terbesar (stem, kon dan huruf berpusat di situ).
+  let best = 0, bestH = -1;
+  for (let dy = -6; dy <= 2; dy += 0.1) {
+    const h = squareHalf(base.map(([x, y]) => [x, y - dy]));
+    if (h > bestH) { bestH = h; best = dy; }
+  }
+  return base.map(([x, y]) => [x, y - best]);
+}
+
+/** Sampel poligon (bintang dari asalan) pada N sudut sama rata: [x, y] setiap sudut. */
+function radial(poly, n = N_TILE) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
+    let best = 0;
+    for (let j = 0; j < poly.length; j++) {
+      const [x0, y0] = poly[j], [x1, y1] = poly[(j + 1) % poly.length];
+      const ex = x1 - x0, ey = y1 - y0;
+      const den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = (x0 * ey - y0 * ex) / den;          // jarak sepanjang sinar
+      const u = (x0 * dy - y0 * dx) / den;          // kedudukan atas tepi
+      if (t > 0 && u >= 0 && u <= 1) best = Math.max(best, t);
+    }
+    out.push([best * dx, best * dy]);
+  }
+  return out;
+}
+
+export const SHAPES = [
+  { id: 'lengkung', name: 'Lengkung', note: 'Chunky lembut', kind: 'profile', T: 0.2, fx: 2, fz: 2, steps: 6 },
+  { id: 'kubah', name: 'Kubah', note: 'Macam bantal', kind: 'profile', T: 0.2, fx: 3.4, fz: 2.6, steps: 8 },
+  { id: 'serong', name: 'Serong', note: 'Tepi 45 darjah', kind: 'profile', T: 0.2, fx: 2, fz: 2, steps: 1 },
+  { id: 'tegak', name: 'Tegak', note: 'Ringkas', kind: 'profile', T: 0, fx: 0, fz: 0, steps: 0 },
+  { id: 'bulat', name: 'Bulat', note: 'Kepingan bulat', kind: 'tile', outline: () => circle(CLICKER.cap / 2, 0, 0, N_TILE) },
+  { id: 'hati', name: 'Hati', note: 'Kepingan hati', kind: 'tile', outline: () => radial(heartOutline(CLICKER.cap)) },
+];
+export const shapeById = (id) => SHAPES.find((s) => s.id === id) || SHAPES[0];
+
+const TILE = { thick: 2.4, chamfer: 0.6, overhang: 2.4 };
+
+/** Gelang luar profil (tapak petak) dan z atas. */
+function profileRings(sh) {
+  const C = CLICKER;
+  const z = C.skirtH + C.roofT;
+  const ring = (inset) => rrect(C.cap - 2 * inset, C.cap - 2 * inset, Math.max(0.6, C.capR - inset));
+  const shoulder = z - sh.fz;
+  const rings = [[rrect(C.cap, C.cap, C.capR), 0], [ring(sh.T), shoulder]];
+  for (let i = 1; i <= sh.steps; i++) {
+    const a = (i / sh.steps) * (Math.PI / 2);
+    const inset = sh.steps === 1 ? sh.T + sh.fx : sh.T + sh.fx * (1 - Math.cos(a));
+    const dz = sh.steps === 1 ? sh.fz : sh.fz * Math.sin(a);
+    rings.push([ring(inset), shoulder + dz]);
+  }
+  return { rings, top: z };
+}
+
+/** Geometri kepingan: gelang kon dari stem ke bawah kepingan, outline, z. */
+function tilePlan(sh) {
+  const C = CLICKER;
+  const R = C.stemD / 2;
+  const outline = sh.outline();
+  const under = outline.map(([x, y]) => {
+    const d = Math.hypot(x, y);
+    const k = Math.min(d - 0.6, Math.max(R, d - TILE.overhang)) / d;
+    return [x * k, y * k];
+  });
+  // Kon 45 darjah: tinggi = jejari paling jauh tolak jejari stem.
+  const coneH = Math.max(...under.map(([x, y]) => Math.hypot(x, y))) - R;
+  const z0 = C.skirtH, z1 = z0 + coneH, z2 = z1 + TILE.thick;
+  const top = outline.map(([x, y]) => { const d = Math.hypot(x, y); const k = (d - TILE.chamfer) / d; return [x * k, y * k]; });
+  return { outline, under, top, z0, z1, z2, R };
+}
+
+/** Poligon permukaan atas (tempat huruf) bagi bentuk. */
+export function topOutline(id) {
+  const sh = shapeById(id);
+  if (sh.kind === 'tile') return tilePlan(sh).top;
+  const { rings } = profileRings(sh);
+  return rings[rings.length - 1][0];
+}
+
 /**
- * Keycap berpusat di (0, 0), z dari 0. { body, letter } - dua jasad untuk dua
- * warna. `glyph` ialah senarai THREE.Shape huruf (glyphShapes) atau kosong.
+ * Separuh sisi petak berpusat paling besar dalam poligon. Bucu petak (10% hujung
+ * setiap sisi) tidak disemak: kotak huruf jarang terisi di bucunya, dan bucu
+ * bulat permukaan atas tidak patut mengecilkan semua huruf.
+ */
+function squareHalf(poly) {
+  const ok = (h) => {
+    for (let i = 1; i < 20; i++) {
+      const t = -h + (2 * h * i) / 20;
+      for (const [x, y] of [[t, -h], [t, h], [-h, t], [h, t]]) if (!inside(poly, x, y)) return false;
+    }
+    return true;
+  };
+  let lo = 0, hi = CLICKER.cap / 2;
+  for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; }
+  return lo;
+}
+
+/** Separuh sisi kotak huruf bagi bentuk: petak dalam permukaan atas, tolak ruang tepi. */
+const halfCache = new Map();
+export function letterHalf(id) {
+  if (!halfCache.has(id)) halfCache.set(id, squareHalf(topOutline(id)) - CLICKER.letterEdge);
+  return halfCache.get(id);
+}
+
+/**
+ * Keycap berpusat di (0, 0), z dari 0 (hujung stem). { body, letter, H } - dua
+ * jasad untuk dua warna. `glyph` ialah senarai THREE.Shape huruf (glyphShapes).
+ * opts.shape: id dalam SHAPES.
  */
 export function buildKeycap(THREE, glyph, opts = {}) {
   const C = CLICKER;
   const fit = FITS[opts.fit] || FITS.biasa;
+  const sh = shapeById(opts.shape);
   const body = [];
-  const inner = C.cap - 2 * C.wall;
-  const z = C.skirtH + C.roofT;
-  const O = rrect(C.cap, C.cap, C.capR);
-  const I = rrect(inner, inner, C.capR - C.wall);
-  // Kulit luar: dinding tirus sedikit hingga bahu, kemudian lengkung suku
-  // bulatan ke permukaan rata atas. Setiap gelang ialah rrect dengan bilangan
-  // bucu yang sama, jadi kulit itu "loft" jalur demi jalur - tetap manifold.
-  const F = C.capFillet, T = C.capTaper, STEPS = 6;
-  const shoulder = z - F;
-  const ring = (inset) => rrect(C.cap - 2 * inset, C.cap - 2 * inset, Math.max(0.6, C.capR - inset));
-  const rings = [[O, 0], [ring(T), shoulder]];
-  for (let i = 1; i <= STEPS; i++) {
-    const a = (i / STEPS) * (Math.PI / 2);
-    rings.push([ring(T + F * (1 - Math.cos(a))), shoulder + F * Math.sin(a)]);
-  }
-  const S = circle(C.stemD / 2);
   const X = cross(fit.crossL, fit.crossW);
-  // Satu jasad: skirt, stem dengan lubang palang, bumbung.
-  face(THREE, O, [I], 0, false, body);
-  face(THREE, S, [X], 0, false, body);
-  for (let i = 0; i < rings.length - 1; i++) loft(rings[i][0], rings[i][1], rings[i + 1][0], rings[i + 1][1], body);
-  wall(I, 0, C.skirtH, false, body);
-  wall(S, 0, C.skirtH, true, body);
-  wall(X, 0, C.skirtH, false, body);
-  face(THREE, I, [S], C.skirtH, false, body);                 // siling dalam skirt
-  face(THREE, X, [], C.skirtH, false, body);                  // hujung lubang palang
-  face(THREE, rings[rings.length - 1][0], [], z, true, body);
-  // Huruf: jasad sendiri, duduk atas permukaan rata.
+  let z;
+  if (sh.kind === 'profile') {
+    const inner = C.cap - 2 * C.wall;
+    const I = rrect(inner, inner, C.capR - C.wall);
+    const S = circle(C.stemD / 2);
+    const { rings, top } = profileRings(sh);
+    z = top;
+    // Satu jasad: skirt, stem dengan lubang palang, bumbung, kulit luar "loft".
+    face(THREE, rings[0][0], [I], 0, false, body);
+    face(THREE, S, [X], 0, false, body);
+    for (let i = 0; i < rings.length - 1; i++) loft(rings[i][0], rings[i][1], rings[i + 1][0], rings[i + 1][1], body);
+    wall(I, 0, C.skirtH, false, body);
+    wall(S, 0, C.skirtH, true, body);
+    wall(X, 0, C.skirtH, false, body);
+    face(THREE, I, [S], C.skirtH, false, body);               // siling dalam skirt
+    face(THREE, X, [], C.skirtH, false, body);                // hujung lubang palang
+    face(THREE, rings[rings.length - 1][0], [], z, true, body);
+  } else {
+    const P = tilePlan(sh);
+    const S = circle(P.R, 0, 0, N_TILE);
+    z = P.z2;
+    // Satu jasad: stem, kon 45 darjah, kepingan bertepi serong di atas.
+    face(THREE, S, [X], 0, false, body);
+    wall(X, 0, P.z0, false, body);
+    face(THREE, X, [], P.z0, false, body);
+    loft(S, 0, S, P.z0, body);
+    const STEPS = 6;
+    let prev = S, prevZ = P.z0;
+    for (let i = 1; i <= STEPS; i++) {
+      const t = i / STEPS;
+      const ring = i === STEPS ? P.under : S.map(([x, y], k) => [x + (P.under[k][0] - x) * t, y + (P.under[k][1] - y) * t]);
+      const zz = P.z0 + (P.z1 - P.z0) * t;
+      loft(prev, prevZ, ring, zz, body);
+      prev = ring; prevZ = zz;
+    }
+    face(THREE, P.outline, [P.under], P.z1, false, body);     // bawah kepingan (terjulur)
+    loft(P.outline, P.z1, P.outline, P.z2 - TILE.chamfer, body);
+    loft(P.outline, P.z2 - TILE.chamfer, P.top, P.z2, body);
+    face(THREE, P.top, [], P.z2, true, body);
+  }
+  // Huruf: jasad sendiri, duduk atas permukaan atas.
   const letter = [];
   for (const s of glyph || []) {
     const { shape, holes } = s.extractPoints(6);
@@ -380,7 +545,9 @@ export const FONTS = [
   { id: 'bubblegum', name: 'Bubblegum', note: 'Santai', file: 'clicker/assets/fonts/BubblegumSans-Regular.ttf' },
   { id: 'bebas', name: 'Bebas Neue', note: 'Tegak kemas', file: 'boxmaker/assets/fonts/BebasNeue-Regular.ttf' },
 ];
-export const fontById = (id) => FONTS.find((f) => f.id === id) || FONTS[0];
+// Fon asal: Luckiest Guy (bos, 11 Dis 2026).
+export const DEFAULT_FONT = 'luckiest';
+export const fontById = (id) => FONTS.find((f) => f.id === id) || FONTS.find((f) => f.id === DEFAULT_FONT);
 
 /** Huruf yang dibenarkan: A-Z, 0-9, ★ ♥. Huruf kecil jadi besar. */
 export function cleanName(s) {
@@ -391,7 +558,7 @@ export function cleanName(s) {
  * Bentuk THREE bagi satu huruf dari fon opentype, tinggi huruf besar `cap` mm,
  * berpusat di (0, 0). Fon TrueType: kontur luar ikut jam (y ke atas).
  */
-export function glyphShapes(THREE, font, ch, cap = CLICKER.letterCap) {
+export function glyphShapes(THREE, font, ch, cap = CLICKER.letterCap, half = letterHalf('lengkung')) {
   const shapes = symbolShape(THREE, ch, cap) || fontShapes(THREE, font, ch, cap);
   if (!shapes.length) return shapes;
   // Pusatkan ikut kotak sempadan.
@@ -402,7 +569,7 @@ export function glyphShapes(THREE, font, ch, cap = CLICKER.letterCap) {
   each((v) => v.set(v.x - cx, v.y - cy));
   // Huruf lebar (M, W) dan simbol dikecilkan supaya muat permukaan rata atas
   // keycap - tidak terjulur ke lengkung tepi.
-  const maxW = capFlat() - 2 * CLICKER.letterEdge;
+  const maxW = 2 * half;
   const big = Math.max(x1 - x0, y1 - y0);
   if (big > maxW) { const f = maxW / big; each((v) => v.multiplyScalar(f)); }
   return shapes;

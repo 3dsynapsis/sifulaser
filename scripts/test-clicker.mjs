@@ -115,24 +115,46 @@ const fitT = G.buildKeycap(THREE, [], { fit: 'ketat' });
 const fitL = G.buildKeycap(THREE, [], { fit: 'longgar' });
 check('stem ketat lebih banyak plastik daripada longgar', volume(fitT.body) > volume(fitL.body));
 
-console.log('fon');
-// Setiap fon dalam pilihan: semua A-Z, 0-9 manifold, ada isipadu, dalam permukaan rata.
-const CHARS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'];
-for (const f of G.FONTS) {
-  const b = readFileSync(join(root, f.file));
-  const ff = opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
-  const bad = [];
-  for (const ch of CHARS) {
-    const sh = G.glyphShapes(THREE, ff, ch);
-    const k = G.buildKeycap(THREE, sh);
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const s of sh) for (const p of s.getPoints()) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
-    const fits = Math.max(-x0, x1, -y0, y1) <= G.capFlat() / 2 - C.letterEdge + 1e-6;
-    if (!sh.length || closed(k.letter) !== 0 || !(volume(k.letter) > 1) || !fits) bad.push(`${ch}(${closed(k.letter)}${fits ? '' : ',besar'})`);
+console.log('bentuk x fon');
+// Setiap bentuk keycap x setiap fon: semua A-Z, 0-9 (dan ★ ♥) - badan dan huruf
+// manifold, ada isipadu, dan setiap bucu huruf di dalam permukaan atas bentuk.
+const inPoly = (poly, x, y) => {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
   }
-  check(`fon ${f.name}: 36 huruf/nombor manifold dan muat`, bad.length === 0, bad.join(' '));
+  return c;
+};
+const CHARS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', '★', '♥'];
+const fontsLoaded = G.FONTS.map((f) => {
+  const b = readFileSync(join(root, f.file));
+  return [f, opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))];
+});
+for (const sh of G.SHAPES) {
+  const top = G.topOutline(sh.id);
+  const half = G.letterHalf(sh.id);
+  const body = G.buildKeycap(THREE, [], { shape: sh.id });
+  check(`bentuk ${sh.name}: badan manifold, isipadu positif, muat 18.4 mm`, closed(body.body) === 0 && volume(body.body) > 0
+    && body.body.every((v, i) => i % 3 === 2 || Math.abs(v) <= C.cap / 2 + 1e-6), closed(body.body));
+  for (const fit of ['ketat', 'longgar']) check(`bentuk ${sh.name}: kelonggaran ${fit} manifold`, closed(G.buildKeycap(THREE, [], { shape: sh.id, fit }).body) === 0);
+  for (const [f, ff] of fontsLoaded) {
+    const bad = [];
+    for (const ch of CHARS) {
+      const sh2 = G.glyphShapes(THREE, ff, ch, undefined, half);
+      const k = G.buildKeycap(THREE, sh2, { shape: sh.id });
+      let out = false;
+      for (let i = 0; i < k.letter.length; i += 3) if (!inPoly(top, k.letter[i], k.letter[i + 1])) { out = true; break; }
+      if (!sh2.length || closed(k.letter) !== 0 || !(volume(k.letter) > 0.5) || out) bad.push(`${ch}(${closed(k.letter)}${out ? ',terkeluar' : ''})`);
+    }
+    check(`${sh.name} + ${f.name}: 38 aksara manifold dan dalam permukaan atas`, bad.length === 0, bad.join(' '));
+  }
 }
-check('fon asal ialah Sniglet', G.fontById('tiada').id === 'sniglet');
+check('fon asal ialah Luckiest Guy', G.fontById('tiada').id === 'luckiest' && G.DEFAULT_FONT === 'luckiest');
+check('bentuk asal ialah Lengkung', G.shapeById('tiada').id === 'lengkung');
+const tile = G.buildKeycap(THREE, [], { shape: 'bulat' });
+check('kepingan: tiada bahagian di bawah z = 4 mm selain stem (tidak langgar suis bila ditekan)',
+  (() => { for (let i = 0; i < tile.body.length; i += 3) if (tile.body[i + 2] < C.skirtH - 1e-6 && Math.hypot(tile.body[i], tile.body[i + 1]) > C.stemD / 2 + 1e-6) return false; return true; })());
 
 console.log('nama');
 check('huruf kecil jadi besar, tanda dibuang', G.cleanName('ina-ali!') === 'INAALI');

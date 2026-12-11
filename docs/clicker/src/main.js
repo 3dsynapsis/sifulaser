@@ -8,9 +8,9 @@ import { OrbitControls } from '/tray/vendor/OrbitControls.js';
 import opentype from '/boxmaker/vendor/opentype.module.js';
 import { trianglesToStl } from '/tray/src/geom/tray3d.js';
 import {
-  CLICKER, FITS, FONTS, fontById, buildBase, buildKeycap, glyphShapes, layoutPlate, cleanName, slotX,
-} from './geom.js?v=20261211b'; // NAIKKAN ?v bersama index.html
-import { build3mf } from './threemf.js?v=20261211b';
+  CLICKER, FITS, FONTS, fontById, DEFAULT_FONT, SHAPES, shapeById, letterHalf, buildBase, buildKeycap, glyphShapes, layoutPlate, cleanName, slotX,
+} from './geom.js?v=20261211c'; // NAIKKAN ?v bersama index.html
+import { build3mf } from './threemf.js?v=20261211c';
 
 const C = CLICKER;
 const KEY = 'sifulaser.clicker.v1';
@@ -28,7 +28,7 @@ const PARTS = [
 ];
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const DEFAULT = { names: 'INA\nSHAM', colors: { base: '#FFFFFF', cap: '#F5547C', letter: '#FFFFFF' }, fit: 'biasa', ear: true, view: 'siap', font: 'sniglet' };
+const DEFAULT = { names: 'INA\nSHAM', colors: { base: '#FFFFFF', cap: '#F5547C', letter: '#FFFFFF' }, fit: 'biasa', ear: true, view: 'siap', font: DEFAULT_FONT, shape: 'lengkung' };
 
 function load() {
   try {
@@ -41,6 +41,7 @@ function load() {
       ear: s.ear !== false,
       view: s.view === 'katil' ? 'katil' : 'siap',
       font: fontById(s.font).id,
+      shape: shapeById(s.shape).id,
     };
   } catch {
     return structuredClone(DEFAULT);
@@ -52,7 +53,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } c
 const $ = (id) => document.getElementById(id);
 const els = {
   names: $('names'), nameList: $('nameList'), nameWarn: $('nameWarn'), colors: $('colors'),
-  fitSeg: $('fitSeg'), fontList: $('fontList'), fitNote: $('fitNote'), ear: $('earChk'), shopping: $('shopping'),
+  fitSeg: $('fitSeg'), fontList: $('fontList'), shapeList: $('shapeList'), fitNote: $('fitNote'), ear: $('earChk'), shopping: $('shopping'),
   stage: $('stage3d'), hint: $('stageHint'), frame: $('frameBtn'), view: $('viewToggle'),
   exportBtn: $('exportBtn'), exportDlg: $('exportDlg'), exportSummary: $('exportSummary'), slotList: $('slotList'),
   dl3mf: $('dl3mf'), dlStl: $('dlStl'), helpBtn: $('helpBtn'), helpDlg: $('helpDlg'), helpSteps: $('helpSteps'),
@@ -84,7 +85,8 @@ const fontKey = () => `${state.font}|${font ? 1 : 0}`;
 const cache = new Map();
 const memo = (k, make) => { if (!cache.has(k)) cache.set(k, make()); return cache.get(k); };
 const baseOf = (n) => memo(`b${n}|${state.fit}|${state.ear}`, () => buildBase(THREE, n, { fit: state.fit, ear: state.ear }));
-const capOf = (ch) => memo(`k${ch}|${state.fit}|${fontKey()}`, () => buildKeycap(THREE, glyphShapes(THREE, font, ch), { fit: state.fit }));
+const capKey = (ch) => `${ch}|${state.fit}|${state.shape}|${fontKey()}`;
+const capOf = (ch) => memo(`k${capKey(ch)}`, () => buildKeycap(THREE, glyphShapes(THREE, font, ch, undefined, letterHalf(state.shape)), { fit: state.fit, shape: state.shape }));
 
 // ---- 3D ----------------------------------------------------------------------
 
@@ -160,8 +162,8 @@ function rebuild() {
         root.add(sw);
         const k = capOf(chars[i]);
         const cap = new THREE.Group();
-        cap.add(new THREE.Mesh(geoOf(`kb${chars[i]}|${state.fit}`, k.body), mat('cap')));
-        if (k.letter.length) cap.add(new THREE.Mesh(geoOf(`kl${chars[i]}|${fontKey()}`, k.letter), mat('letter')));
+        cap.add(new THREE.Mesh(geoOf(`kb${capKey(chars[i])}`, k.body), mat('cap')));
+        if (k.letter.length) cap.add(new THREE.Mesh(geoOf(`kl${capKey(chars[i])}`, k.letter), mat('letter')));
         cap.position.set(x, y, plateTop + C.rest);
         cap.userData.restZ = plateTop + C.rest;
         root.add(cap);
@@ -179,8 +181,8 @@ function rebuild() {
       } else {
         const k = capOf(it.ch);
         const g = new THREE.Group();
-        g.add(new THREE.Mesh(geoOf(`kb${it.ch}|${state.fit}`, k.body), mat('cap')));
-        if (k.letter.length) g.add(new THREE.Mesh(geoOf(`kl${it.ch}|${fontKey()}`, k.letter), mat('letter')));
+        g.add(new THREE.Mesh(geoOf(`kb${capKey(it.ch)}`, k.body), mat('cap')));
+        if (k.letter.length) g.add(new THREE.Mesh(geoOf(`kl${capKey(it.ch)}`, k.letter), mat('letter')));
         g.position.set(it.x, it.y, 0);
         root.add(g);
       }
@@ -346,6 +348,28 @@ async function useFont(id) {
   }
 }
 
+function renderShapes() {
+  els.shapeList.replaceChildren(...SHAPES.map((sh) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'font-btn';
+    b.setAttribute('aria-pressed', String(state.shape === sh.id));
+    const nm = document.createElement('b');
+    nm.textContent = sh.name;
+    const note = document.createElement('span');
+    note.textContent = sh.note;
+    b.append(nm, note);
+    b.onclick = () => {
+      state.shape = sh.id;
+      save();
+      renderShapes();
+      rebuild();
+      if (sh.kind === 'tile') showHint('Kepingan atas batang kon: dicetak tegak tanpa support. Suis nampak sedikit di bawah.', 4500);
+    };
+    return b;
+  }));
+}
+
 function renderFonts() {
   els.fontList.replaceChildren(...FONTS.map((f) => {
     const b = document.createElement('button');
@@ -499,6 +523,7 @@ renderNames();
 renderColors();
 renderFit();
 renderFonts();
+renderShapes();
 for (const b of els.view.querySelectorAll('.vt')) b.setAttribute('aria-selected', String(b.dataset.view === state.view));
 resize();
 rebuild();
