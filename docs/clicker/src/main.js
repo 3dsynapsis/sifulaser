@@ -113,9 +113,11 @@ function mat(key) {
   mats[key].color.set(state.colors[key]);
   return mats[key];
 }
-const bed = new THREE.Mesh(new THREE.PlaneGeometry(C.bed, C.bed), new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.9 }));
+// Plate standard A1 (Textured PEI): coklat keemasan metalik, bukan hitam -
+// bos, 11 Dis 2026: base hitam tenggelam atas katil hitam.
+const bed = new THREE.Mesh(new THREE.PlaneGeometry(C.bed, C.bed), new THREE.MeshStandardMaterial({ color: 0xa47c48, roughness: 0.5, metalness: 0.45 }));
 bed.position.z = -0.05;
-const grid = new THREE.GridHelper(C.bed, 16, 0x4a4d55, 0x3a3d44);
+const grid = new THREE.GridHelper(C.bed, 16, 0x7a5a32, 0x8c6a3e);
 grid.rotation.x = Math.PI / 2;
 const switchMat = new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.6 });
 const switchGeo = (() => {
