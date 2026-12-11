@@ -32,7 +32,10 @@ export const CLICKER = {
   floor: 1.4,      // lantai base (tulisan sifulaser 0.6 mm di bawahnya)
   plateZ: 8.8,     // bawah plat suis
   plateT: 1.5,     // plat suis piawai MX
-  top: 16,         // atas bibir base
+  // Atas bibir base. 18.5 (dulu 16): bawah keycap (plat + 6.8 = 17.1) masuk 1.4 mm
+  // ke dalam bibir supaya badan suis tidak nampak (cetakan bos 11 Dis 2026).
+  top: 18.5,
+  ceilInner: 12.4, // siling dalam keycap: serong 45 darjah dari dinding skirt ke petak ini
   // Bawah plat: ruang 14 mm sama dengan lubang (dinding lurus, tiada tepi
   // terjulur) + takuk kecil di tengah setiap sisi untuk klip suis. Siling takuk
   // ialah jambatan pendek. (Versi pertama: poket 15.6 mm keliling - tepi lubang
@@ -498,10 +501,17 @@ export function buildKeycap(THREE, glyph, opts = {}) {
     face(THREE, rings[0][0], [I], 0, false, body);
     face(THREE, S, [X], 0, false, body);
     for (let i = 0; i < rings.length - 1; i++) loft(rings[i][0], rings[i][1], rings[i + 1][0], rings[i + 1][1], body);
-    wall(I, 0, C.skirtH, false, body);
+    // Siling dalam skirt SERONG 45 darjah dari dinding ke petak ceilInner: jambatan
+    // tinggal ~3.4 mm ke stem (siling rata dulu = jambatan 6.7 mm, berjuntai jadi
+    // "spaghetti" dalam cetakan bos, 11 Dis 2026). Serong itu masih di luar badan
+    // suis bila keycap ditekan penuh.
+    const I2 = rrect(C.ceilInner, C.ceilInner, Math.max(0.6, C.capR - C.wall - (inner - C.ceilInner) / 2));
+    const zc = C.skirtH - (inner - C.ceilInner) / 2;
+    wall(I, 0, zc, false, body);
+    loft(I2, C.skirtH, I, zc, body);
     wall(S, 0, C.skirtH, true, body);
     wall(X, 0, C.skirtH, false, body);
-    face(THREE, I, [S], C.skirtH, false, body);               // siling dalam skirt
+    face(THREE, I2, [S], C.skirtH, false, body);              // siling dalam skirt (tengah)
     face(THREE, X, [], C.skirtH, false, body);                // hujung lubang palang
     face(THREE, rings[rings.length - 1][0], [], z, true, body);
   } else {

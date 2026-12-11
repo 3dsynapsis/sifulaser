@@ -88,6 +88,10 @@ for (const fit of Object.keys(G.FITS)) {
 check('4 takuk klip, setiap satu jambatan 6 mm, dalam 1 mm', G.switchCavity(14).notches.length === 4 && C.notchW === 6 && C.notchD === 1);
 check('keycap muat dalam bibir dengan ruang 0.7 mm', near((G.baseSize(1).D - 2 * C.rimT - C.cap) / 2, 0.7));
 check('skirt keycap (dalam 16.2) melepasi badan suis 15.6 bila ditekan', C.cap - 2 * C.wall > 15.6);
+// Cetakan bos 11 Dis 2026: suis nampak di celah keycap dan base; siling dalam keycap berjuntai.
+check('bibir base menutup badan suis: bawah keycap masuk >= 1 mm ke dalam bibir', C.top - (C.plateZ + C.plateT + C.rest) >= 1);
+check('siling dalam keycap serong: jambatan ke stem <= 3.5 mm', (C.ceilInner - C.stemD) / 2 <= 3.5);
+check('serong siling 45 darjah, bermula >= 1.5 mm dari bawah skirt', C.skirtH - (C.cap - 2 * C.wall - C.ceilInner) / 2 >= 1.5);
 
 console.log('jasad');
 for (const n of [1, 4]) {
