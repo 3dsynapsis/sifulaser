@@ -33,7 +33,12 @@ export const CLICKER = {
   plateZ: 8.8,     // bawah plat suis
   plateT: 1.5,     // plat suis piawai MX
   top: 16,         // atas bibir base
-  pocket: 15.6,    // poket bawah plat: ruang klip suis
+  // Bawah plat: ruang 14 mm sama dengan lubang (dinding lurus, tiada tepi
+  // terjulur) + takuk kecil di tengah setiap sisi untuk klip suis. Siling takuk
+  // ialah jambatan pendek. (Versi pertama: poket 15.6 mm keliling - tepi lubang
+  // terjulur 0.8 mm atas udara dan berjuntai jadi gelung, cetakan bos 11 Dis 2026.)
+  notchW: 6,       // lebar takuk klip
+  notchD: 1,       // dalam takuk klip (klip MX terkeluar ~0.5 mm)
   rest: 6.8,       // bawah keycap di atas plat bila tidak ditekan (pratonton)
   skirtH: 4,       // skirt keycap
   roofT: 2,        // bumbung keycap
@@ -233,6 +238,38 @@ function solid(THREE, outer, holes, z0, z1, out) {
   return out;
 }
 
+/**
+ * Ruang suis untuk satu slot, berpusat di x: `high` = lubang plat (petak `hole`
+ * bucu 0.5 mm), `low` = sama tetapi dengan takuk klip di tengah setiap sisi,
+ * `notches` = siling takuk. Kedua-dua poligon berkongsi bucu yang sama di luar
+ * takuk, jadi dinding atas dan bawah bercantum tanpa simpang-T.
+ */
+export function switchCavity(hole, x = 0) {
+  const C = CLICKER;
+  const h = hole / 2, r = 0.5, w = C.notchW / 2, d = C.notchD;
+  const high = [], low = [], notches = [];
+  // Empat sisi CCW: [arah sisi (ux, uy), normal keluar (nx, ny), pusat bucu selepas sisi].
+  const sides = [
+    [[1, 0], [0, -1], [h - r, -h + r], -Math.PI / 2],
+    [[0, 1], [1, 0], [h - r, h - r], 0],
+    [[-1, 0], [0, 1], [-h + r, h - r], Math.PI / 2],
+    [[0, -1], [-1, 0], [-h + r, -h + r], Math.PI],
+  ];
+  for (const [[ux, uy], [nx, ny], [cx, cy], a0] of sides) {
+    const at = (t, out = 0) => [x + nx * (h + out) + ux * t, ny * (h + out) + uy * t];
+    const p0 = at(-w), p1 = at(w), q0 = at(-w, d), q1 = at(w, d);
+    high.push(p0, p1);
+    low.push(p0, q0, q1, p1);
+    notches.push([p0, q0, q1, p1]);
+    for (let i = 0; i <= ARC; i++) {
+      const a = a0 + (i / ARC) * (Math.PI / 2);
+      const pt = [x + cx + r * Math.cos(a), cy + r * Math.sin(a)];
+      high.push(pt); low.push(pt);
+    }
+  }
+  return { high, low, notches };
+}
+
 /** Saiz luar base untuk n slot. */
 export function baseSize(n) {
   const C = CLICKER;
@@ -268,16 +305,16 @@ export function buildBase(THREE, n, opts = {}) {
   // Satu jasad: dinding luar penuh, poket di bawah plat (klip dan kaki suis),
   // plat dengan lubang 14 mm, bukaan bibir di atas.
   const plateTop = C.plateZ + C.plateT;
-  const pockets = xs.map((x) => rrect(C.pocket, C.pocket, 0.6, x, 0));
-  const holes = xs.map((x) => rrect(fit.hole, fit.hole, 0.5, x, 0));
+  const cav = xs.map((x) => switchCavity(fit.hole, x));
+  const holes = cav.map((c) => c.high);
   const opening = rrect(L - 2 * C.rimT, D - 2 * C.rimT, C.baseR - C.rimT);
   wall(outer, 0, C.top, true, tris);
-  pockets.forEach((pk, i) => {
-    face(THREE, pk, [], C.floor, true, tris);                 // lantai poket
-    wall(pk, C.floor, C.plateZ, false, tris);
-    face(THREE, pk, [holes[i]], C.plateZ, false, tris);       // siling poket = bawah plat
-    wall(holes[i], C.plateZ, plateTop, false, tris);
-  });
+  for (const c of cav) {
+    face(THREE, c.low, [], C.floor, true, tris);              // lantai ruang suis
+    wall(c.low, C.floor, C.plateZ, false, tris);
+    for (const n of c.notches) face(THREE, n, [], C.plateZ, false, tris); // siling takuk (jambatan)
+    wall(c.high, C.plateZ, plateTop, false, tris);
+  }
   face(THREE, opening, holes, plateTop, true, tris);          // atas plat
   wall(opening, plateTop, C.top, false, tris);
   face(THREE, outer, [opening], C.top, true, tris);           // atas bibir

@@ -78,7 +78,14 @@ for (const n of [1, 3, 4, 10]) {
 check('jarak slot 20.5 mm', near(G.slotX(4)[1] - G.slotX(4)[0], 20.5));
 check('lubang suis biasa 14.0 mm, plat 1.5 mm (piawai MX)', G.FITS.biasa.hole === 14 && C.plateT === 1.5);
 check('ruang bawah plat >= 6.8 mm (badan suis 3.5 + kaki 3.3)', C.plateZ - C.floor >= 6.8 - 1e-9);
-check('poket 15.6 mm > lubang: klip suis ada ruang', C.pocket > G.FITS.longgar.hole + 1);
+// Cetakan pertama (11 Dis 2026): poket 15.6 mm keliling membuat tepi lubang
+// terjulur atas udara. Sekarang ruang bawah plat = lubang + takuk klip sahaja.
+for (const fit of Object.keys(G.FITS)) {
+  const cv = G.switchCavity(G.FITS[fit].hole);
+  const ext = (poly) => Math.max(...poly.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
+  check(`${fit}: ruang bawah plat tiada tepi terjulur selain takuk klip`, near(ext(cv.high), G.FITS[fit].hole / 2) && near(ext(cv.low), G.FITS[fit].hole / 2 + C.notchD));
+}
+check('4 takuk klip, setiap satu jambatan 6 mm, dalam 1 mm', G.switchCavity(14).notches.length === 4 && C.notchW === 6 && C.notchD === 1);
 check('keycap muat dalam bibir dengan ruang 0.7 mm', near((G.baseSize(1).D - 2 * C.rimT - C.cap) / 2, 0.7));
 check('skirt keycap (dalam 16.2) melepasi badan suis 15.6 bila ditekan', C.cap - 2 * C.wall > 15.6);
 
