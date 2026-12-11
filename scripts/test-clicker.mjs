@@ -186,5 +186,14 @@ check('tidak mengaku dibuat oleh Bambu Studio, tiada project_settings',
 const items = [...(files['3D/3dmodel.model'] || '').matchAll(/<item [^>]*transform="([^"]+)"/g)].map((m) => m[1].split(' ').map(Number));
 check('semua objek di atas katil 256 x 256', items.length === 9 && items.every((t) => t[9] > 0 && t[9] < 256 && t[10] > 0 && t[10] < 256 && t[11] === 0));
 
+console.log('cache pelayar');
+// GitHub Pages cache 10 minit: HTML dan JS mesti membawa ?v= yang sama supaya
+// HTML baharu tidak bertemu JS lama (senarai fon kosong, 11 Dis 2026).
+const html = readFileSync(join(root, 'clicker/index.html'), 'utf8');
+const mainJs = readFileSync(join(root, 'clicker/src/main.js'), 'utf8');
+const vHtml = /src\/main\.js\?v=([\w.-]+)/.exec(html)?.[1];
+const vImports = [...mainJs.matchAll(/from '\.\/(?:geom|threemf)\.js\?v=([\w.-]+)'/g)].map((m) => m[1]);
+check(`?v= sama dalam index.html dan import main.js (${vHtml})`, Boolean(vHtml) && vImports.length === 2 && vImports.every((v) => v === vHtml), vImports.join(','));
+
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);
