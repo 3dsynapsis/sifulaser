@@ -8,15 +8,12 @@ import { OrbitControls } from '/tray/vendor/OrbitControls.js';
 import opentype from '/boxmaker/vendor/opentype.module.js';
 import { trianglesToStl } from '/tray/src/geom/tray3d.js';
 import {
-  CLICKER, FITS, buildBase, buildKeycap, glyphShapes, layoutPlate, cleanName, slotX,
+  CLICKER, FITS, FONTS, fontById, buildBase, buildKeycap, glyphShapes, layoutPlate, cleanName, slotX,
 } from './geom.js';
 import { build3mf } from './threemf.js';
 
 const C = CLICKER;
 const KEY = 'sifulaser.clicker.v1';
-// Sniglet ExtraBold (OFL, Google Fonts): fon bulat comel untuk huruf keycap,
-// pilihan bos 11 Dis 2026 (Bebas Neue sebelum ini nampak terlalu keras).
-const FONT_URL = '/clicker/assets/fonts/Sniglet-ExtraBold.ttf';
 
 // Warna PLA Basic Bambu yang biasa ada.
 const PALETTE = [
@@ -31,7 +28,7 @@ const PARTS = [
 ];
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const DEFAULT = { names: 'INA\nSHAM', colors: { base: '#FFFFFF', cap: '#F5547C', letter: '#FFFFFF' }, fit: 'biasa', ear: true, view: 'siap' };
+const DEFAULT = { names: 'INA\nSHAM', colors: { base: '#FFFFFF', cap: '#F5547C', letter: '#FFFFFF' }, fit: 'biasa', ear: true, view: 'siap', font: 'sniglet' };
 
 function load() {
   try {
@@ -43,6 +40,7 @@ function load() {
       fit: FITS[s.fit] ? s.fit : 'biasa',
       ear: s.ear !== false,
       view: s.view === 'katil' ? 'katil' : 'siap',
+      font: fontById(s.font).id,
     };
   } catch {
     return structuredClone(DEFAULT);
@@ -54,7 +52,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } c
 const $ = (id) => document.getElementById(id);
 const els = {
   names: $('names'), nameList: $('nameList'), nameWarn: $('nameWarn'), colors: $('colors'),
-  fitSeg: $('fitSeg'), fitNote: $('fitNote'), ear: $('earChk'), shopping: $('shopping'),
+  fitSeg: $('fitSeg'), fontList: $('fontList'), fitNote: $('fitNote'), ear: $('earChk'), shopping: $('shopping'),
   stage: $('stage3d'), hint: $('stageHint'), frame: $('frameBtn'), view: $('viewToggle'),
   exportBtn: $('exportBtn'), exportDlg: $('exportDlg'), exportSummary: $('exportSummary'), slotList: $('slotList'),
   dl3mf: $('dl3mf'), dlStl: $('dlStl'), helpBtn: $('helpBtn'), helpDlg: $('helpDlg'), helpSteps: $('helpSteps'),
@@ -65,16 +63,28 @@ const names = () => state.names.split(/\r?\n/).map(cleanName).filter(Boolean).sl
 
 // ---- fon dan cache geometri --------------------------------------------------
 
-let font = null;
-const fontReady = fetch(FONT_URL)
-  .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-  .then((buf) => { font = opentype.parse(buf); })
-  .catch(() => { showHint('Fon huruf tak dapat dimuat. Cuba muat semula halaman.', 6000); });
+// Fon dimuat bila dipilih sahaja (bukan semua 8 sekali gus).
+const fonts = new Map();   // id -> opentype.Font
+const loading = new Map(); // id -> Promise
+function loadFont(id) {
+  if (!loading.has(id)) {
+    loading.set(id, fetch(`/${fontById(id).file}`)
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then((buf) => { fonts.set(id, opentype.parse(buf)); })
+      .catch(() => {
+        loading.delete(id); // cuba lagi kali berikutnya
+        showHint(`Fon ${fontById(id).name} tak dapat dimuat. Cuba muat semula halaman.`, 6000);
+      }));
+  }
+  return loading.get(id);
+}
+let font = null;           // fon yang sedang dipakai (null sehingga dimuat)
+const fontKey = () => `${state.font}|${font ? 1 : 0}`;
 
 const cache = new Map();
 const memo = (k, make) => { if (!cache.has(k)) cache.set(k, make()); return cache.get(k); };
 const baseOf = (n) => memo(`b${n}|${state.fit}|${state.ear}`, () => buildBase(THREE, n, { fit: state.fit, ear: state.ear }));
-const capOf = (ch) => memo(`k${ch}|${state.fit}|${font ? 1 : 0}`, () => buildKeycap(THREE, glyphShapes(THREE, font, ch), { fit: state.fit }));
+const capOf = (ch) => memo(`k${ch}|${state.fit}|${fontKey()}`, () => buildKeycap(THREE, glyphShapes(THREE, font, ch), { fit: state.fit }));
 
 // ---- 3D ----------------------------------------------------------------------
 
@@ -151,7 +161,7 @@ function rebuild() {
         const k = capOf(chars[i]);
         const cap = new THREE.Group();
         cap.add(new THREE.Mesh(geoOf(`kb${chars[i]}|${state.fit}`, k.body), mat('cap')));
-        if (k.letter.length) cap.add(new THREE.Mesh(geoOf(`kl${chars[i]}|${font ? 1 : 0}`, k.letter), mat('letter')));
+        if (k.letter.length) cap.add(new THREE.Mesh(geoOf(`kl${chars[i]}|${fontKey()}`, k.letter), mat('letter')));
         cap.position.set(x, y, plateTop + C.rest);
         cap.userData.restZ = plateTop + C.rest;
         root.add(cap);
@@ -170,7 +180,7 @@ function rebuild() {
         const k = capOf(it.ch);
         const g = new THREE.Group();
         g.add(new THREE.Mesh(geoOf(`kb${it.ch}|${state.fit}`, k.body), mat('cap')));
-        if (k.letter.length) g.add(new THREE.Mesh(geoOf(`kl${it.ch}|${font ? 1 : 0}`, k.letter), mat('letter')));
+        if (k.letter.length) g.add(new THREE.Mesh(geoOf(`kl${it.ch}|${fontKey()}`, k.letter), mat('letter')));
         g.position.set(it.x, it.y, 0);
         root.add(g);
       }
@@ -325,6 +335,41 @@ function renderFit() {
     + (state.fit === 'biasa' ? 'Cuba ini dahulu.' : state.fit === 'ketat' ? 'Bila suis atau keycap longgar.' : 'Bila suis atau keycap susah masuk.');
 }
 
+/** Pilih fon: muat (sekali sahaja), kemudian bina semula huruf. */
+async function useFont(id) {
+  await loadFont(id);
+  if (state.font !== id) return; // pengguna sudah pilih fon lain semasa memuat
+  const f = fonts.get(id) || null;
+  if (f !== font) {
+    font = f;
+    rebuild();
+  }
+}
+
+function renderFonts() {
+  els.fontList.replaceChildren(...FONTS.map((f) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'font-btn';
+    b.setAttribute('aria-pressed', String(state.font === f.id));
+    const nm = document.createElement('b');
+    nm.textContent = f.name;
+    const note = document.createElement('span');
+    note.textContent = f.note;
+    b.append(nm, note);
+    b.onclick = () => {
+      state.font = f.id;
+      save();
+      renderFonts();
+      font = fonts.get(f.id) || null;
+      rebuild();
+      if (!font) showHint(`Memuat fon ${f.name}...`, 1500);
+      useFont(f.id);
+    };
+    return b;
+  }));
+}
+
 function renderShopping() {
   const list = names();
   const keys = list.reduce((a, nm) => a + [...nm].length, 0);
@@ -401,7 +446,7 @@ function saveBlob(name, data, type) {
 }
 
 els.exportBtn.addEventListener('click', async () => {
-  await fontReady;
+  await useFont(state.font);
   const list = names();
   if (!list.length) { showHint('Taip sekurang-kurangnya satu nama dahulu.'); return; }
   // Tanpa fon, keycap A-Z/0-9 tiada huruf: jangan biar fail kosong dimuat turun.
@@ -453,9 +498,10 @@ els.helpBtn.addEventListener('click', () => els.helpDlg.showModal());
 renderNames();
 renderColors();
 renderFit();
+renderFonts();
 for (const b of els.view.querySelectorAll('.vt')) b.setAttribute('aria-selected', String(b.dataset.view === state.view));
 resize();
 rebuild();
 frame();
-fontReady.then(() => { cache.clear(); geoCache.clear(); rebuild(); });
+useFont(state.font);
 showHint(state.view === 'siap' ? 'Klik keycap untuk tekan. Seret untuk pusing.' : 'Susunan dalam fail: base dan keycap sebaris dengan slotnya.');

@@ -364,6 +364,24 @@ function symbolShape(THREE, ch, size) {
 
 export const SYMBOLS = ['★', '♥'];
 
+/**
+ * Fon huruf keycap (bos, 11 Dis 2026: "tambah lagi font"). Semua percuma untuk
+ * kegunaan komersial (OFL / Apache, fail lesen di sebelah fail fon). Setiap fon
+ * diuji untuk A-Z, 0-9 dalam scripts/test-clicker.mjs - manifold dan muat
+ * permukaan rata atas keycap. `file` relatif kepada docs/.
+ */
+export const FONTS = [
+  { id: 'sniglet', name: 'Sniglet', note: 'Bulat comel', file: 'clicker/assets/fonts/Sniglet-ExtraBold.ttf' },
+  { id: 'titan', name: 'Titan One', note: 'Bulat tebal', file: 'clicker/assets/fonts/TitanOne-Regular.ttf' },
+  { id: 'chango', name: 'Chango', note: 'Sangat tebal', file: 'clicker/assets/fonts/Chango-Regular.ttf' },
+  { id: 'lilita', name: 'Lilita One', note: 'Chunky', file: 'clicker/assets/fonts/LilitaOne-Regular.ttf' },
+  { id: 'chewy', name: 'Chewy', note: 'Kartun', file: 'clicker/assets/fonts/Chewy-Regular.ttf' },
+  { id: 'luckiest', name: 'Luckiest Guy', note: 'Komik', file: 'clicker/assets/fonts/LuckiestGuy-Regular.ttf' },
+  { id: 'bubblegum', name: 'Bubblegum', note: 'Santai', file: 'clicker/assets/fonts/BubblegumSans-Regular.ttf' },
+  { id: 'bebas', name: 'Bebas Neue', note: 'Tegak kemas', file: 'boxmaker/assets/fonts/BebasNeue-Regular.ttf' },
+];
+export const fontById = (id) => FONTS.find((f) => f.id === id) || FONTS[0];
+
 /** Huruf yang dibenarkan: A-Z, 0-9, ★ ♥. Huruf kecil jadi besar. */
 export function cleanName(s) {
   return [...String(s || '').toUpperCase()].filter((c) => /[A-Z0-9]/.test(c) || SYMBOLS.includes(c)).slice(0, CLICKER.maxLetters).join('');
