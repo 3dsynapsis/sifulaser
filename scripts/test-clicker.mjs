@@ -102,8 +102,24 @@ for (const n of [1, 4]) {
     check(`base ${n} slot: telinga ${ear ? 'ada' : 'tiada'}`, ear ? b.ear.length > 0 : b.ear.length === 0);
   }
 }
-check('base 4 slot ada "sifulaser" di bawah', G.buildBase(THREE, 4).deboss === true);
-check('base 1 slot terlalu kecil untuk tulisan', G.buildBase(THREE, 1).deboss === false);
+// Bos 11 Dis 2026: tiada tulisan "sifulaser" di bawah base clicker; ada lubang tolak suis.
+{
+  const b4 = G.buildBase(THREE, 4);
+  let floorHoles = 0;
+  for (const x of G.slotX(4)) {
+    // Sinar tegak di tengah slot: tiada segitiga lantai (z = 0) yang menutupnya.
+    let covered = false;
+    for (let i = 0; i < b4.tris.length; i += 9) {
+      if (b4.tris[i + 2] !== 0 || b4.tris[i + 5] !== 0 || b4.tris[i + 8] !== 0) continue;
+      const [ax, ay, , bx, by, , cx, cy] = b4.tris.slice(i, i + 9);
+      const d1 = (x - bx) * (ay - by) - (ax - bx) * (0 - by), d2 = (x - cx) * (by - cy) - (bx - cx) * (0 - cy), d3 = (x - ax) * (cy - ay) - (cx - ax) * (0 - ay);
+      if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) { covered = true; break; }
+    }
+    if (!covered) floorHoles++;
+  }
+  check('lubang tolak suis di bawah setiap slot (4 slot)', floorHoles === 4);
+}
+check('tinggi base <= 18 mm (pilihan A)', C.top <= 18);
 for (const ch of [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', '★', '♥']) {
   const k = G.buildKeycap(THREE, G.glyphShapes(THREE, font, ch));
   check(`keycap ${ch}: badan dan huruf manifold, isipadu positif`,

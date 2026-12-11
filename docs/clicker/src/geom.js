@@ -20,7 +20,6 @@
 // Tulen: tiada DOM. THREE dan fon dihantar masuk, jadi boleh diuji dalam node
 // (scripts/test-clicker.mjs).
 
-import { debossPlan, debossFace } from '../../shared/deboss.js';
 
 export const CLICKER = {
   pitch: 20.5,     // jarak tengah ke tengah slot
@@ -29,12 +28,16 @@ export const CLICKER = {
   gap: 0.7,        // ruang keycap ke bibir base
   rimT: 1.8,       // tebal bibir base
   baseR: 5,        // jejari bucu luar base
-  floor: 1.4,      // lantai base (tulisan sifulaser 0.6 mm di bawahnya)
-  plateZ: 8.8,     // bawah plat suis
+  // Bos 11 Dis 2026: tulisan "sifulaser" TIDAK perlu di bawah base clicker (berbeza
+  // daripada Plak Box / Tray). Jadi lantai boleh nipis dan ada lubang tolak suis.
+  floor: 1,        // lantai base, 5 lapisan
+  plateZ: 8,       // bawah plat suis: ruang 7 mm untuk badan suis 3.5 + kaki 3.3
+  pushHole: 4,     // lubang tolak suis di bawah setiap slot (cucuk pen dari bawah)
   plateT: 1.5,     // plat suis piawai MX
-  // Atas bibir base. 18.5 (dulu 16): bawah keycap (plat + 6.8 = 17.1) masuk 1.4 mm
-  // ke dalam bibir supaya badan suis tidak nampak (cetakan bos 11 Dis 2026).
-  top: 18.5,
+  // Atas bibir base: bawah keycap (plat + 6.8) masuk 1.4 mm ke dalam bibir supaya
+  // badan suis tidak nampak (cetakan bos 11 Dis 2026). Keycap kekal dicetak tegak
+  // dengan huruf timbul (pilihan A bos), jadi base ~17.7 mm, bukan 16 seperti asal.
+  top: 17.7,
   ceilInner: 12.4, // siling dalam keycap: serong 45 darjah dari dinding skirt ke petak ini
   // Bawah plat: ruang 14 mm sama dengan lubang (dinding lurus, tiada tepi
   // terjulur) + takuk kecil di tengah setiap sisi untuk klip suis. Siling takuk
@@ -286,7 +289,7 @@ export function baseSize(n) {
 export const slotX = (n) => Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * CLICKER.pitch);
 
 /**
- * Base n slot, berpusat di (0, 0), z dari 0. { tris, L, D, H, deboss }.
+ * Base n slot, berpusat di (0, 0), z dari 0. { tris, ear, L, D, H }.
  * opts.fit: 'ketat' | 'biasa' | 'longgar'; opts.ear: telinga rantai kunci.
  */
 export function buildBase(THREE, n, opts = {}) {
@@ -298,13 +301,10 @@ export function buildBase(THREE, n, opts = {}) {
   const outer = rrect(L, D, C.baseR);
   const tris = [];
 
-  // Lantai: muka bawah dengan "sifulaser" terbenam bila muat.
-  const push = (a, b, c) => tris.push(...a, ...b, ...c);
-  let plan = debossPlan({ x0: -L / 2 + 3, y0: -D / 2 + 3, x1: L / 2 - 3, y1: D / 2 - 3 });
-  if (plan && !debossFace(outer, plan, push)) plan = null;
-  if (!plan) {
-    for (let i = 1; i < outer.length - 1; i++) push([...outer[0], 0], [...outer[i + 1], 0], [...outer[i], 0]);
-  }
+  // Lantai dengan lubang tolak suis di bawah setiap slot.
+  const push = xs.map((x) => circle(C.pushHole / 2, x, 0, 32));
+  face(THREE, outer, push, 0, false, tris);
+  for (const h of push) wall(h, 0, C.floor, false, tris);
   // Satu jasad: dinding luar penuh, poket di bawah plat (klip dan kaki suis),
   // plat dengan lubang 14 mm, bukaan bibir di atas.
   const plateTop = C.plateZ + C.plateT;
@@ -313,7 +313,7 @@ export function buildBase(THREE, n, opts = {}) {
   const opening = rrect(L - 2 * C.rimT, D - 2 * C.rimT, C.baseR - C.rimT);
   wall(outer, 0, C.top, true, tris);
   for (const c of cav) {
-    face(THREE, c.low, [], C.floor, true, tris);              // lantai ruang suis
+    face(THREE, c.low, [push[cav.indexOf(c)]], C.floor, true, tris); // lantai ruang suis
     wall(c.low, C.floor, C.plateZ, false, tris);
     for (const n of c.notches) face(THREE, n, [], C.plateZ, false, tris); // siling takuk (jambatan)
     wall(c.high, C.plateZ, plateTop, false, tris);
@@ -337,7 +337,7 @@ export function buildBase(THREE, n, opts = {}) {
     solid(THREE, pts, [circle(E.hole / 2, cx, 0, 24)], 0, E.t, earTris);
   }
 
-  return { tris, ear: earTris, L, D, H: C.top, earLen: ear ? C.ear.len - C.ear.overlap : 0, deboss: Boolean(plan) };
+  return { tris, ear: earTris, L, D, H: C.top, earLen: ear ? C.ear.len - C.ear.overlap : 0 };
 }
 
 // ---- Bentuk keycap ------------------------------------------------------------
