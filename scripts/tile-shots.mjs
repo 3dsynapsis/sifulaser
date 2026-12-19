@@ -252,6 +252,17 @@ const SHOTS = [
     // putih atas base putih, paparan Siap.
     setup: [`(() => { localStorage.removeItem('sifulaser.clicker.v1'); return 'lalai'; })()`],
   },
+  {
+    name: 'pinggan',
+    dir: 'pinggan',
+    // Stand Pinggan & Frame (19 Disember 2026): pinggan 20 cm berjalur biru atas stand
+    // Klasik Black Walnut - stand kayu muda hilang di belakang pinggan putih pada 128 px.
+    // Alat ini tinggal dalam docs/tray (halaman) dan docs/stand (3D).
+    setup: [
+      `(() => { localStorage.removeItem('sifulaser.pinggan.v1'); return 'lalai'; })()`,
+      `(() => { const b = [...document.querySelectorAll('#inspector .strength-card')].find((x) => /Black Walnut/.test(x.textContent)); if (!b) return 'tiada walnut'; b.click(); return 'walnut'; })()`,
+    ],
+  },
 ]
 
 /* ------------------------------------------------------------------ */

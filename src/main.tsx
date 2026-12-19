@@ -5,6 +5,7 @@ import { HomePage } from './pages/HomePage'
 import { BoxMakerPage } from './pages/BoxMakerPage'
 import { TrayPage } from './pages/TrayPage'
 import { Box3dPage } from './pages/Box3dPage'
+import { PingganPage } from './pages/PingganPage'
 import { ClickerPage } from './pages/ClickerPage'
 import { PuzzlePage } from './pages/PuzzlePage'
 import { TextEngraverPage } from './pages/TextEngraverPage'
@@ -114,6 +115,8 @@ const Root = () => {
       return <TrayPage />
     case 'box3d':
       return <Box3dPage />
+    case 'pinggan':
+      return <PingganPage />
     case 'clicker':
       return <ClickerPage />
     case 'plakbox':

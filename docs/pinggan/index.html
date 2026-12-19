@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stand Pinggan &amp; Frame - stand meja dua keping bersilang untuk laser cut</title>
+<meta name="description" content="Reka stand pinggan hiasan, frame gambar atau plak untuk laser cut: taip saiz barang, pilih jenis dan material, lihat 3D, download SVG atau PDF.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>&#127869;</text></svg>">
+<!-- Stand Pinggan & Frame (bos, 19 Disember 2026) berjalan atas kod Tray Organizer untuk
+     halaman dan galeri "Reka bentuk saya", dan kod Stand Nama untuk 3D dan fail potong. -->
+<link rel="stylesheet" href="/tray/styles.css">
+<style>
+  /* Garis ukuran 3D (View3D Stand Nama melukisnya sebagai SVG di atas kanvas). */
+  .dim-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  .dim-line { stroke: #23272e; stroke-width: 1.1; opacity: .85; }
+  .dim-ext { stroke: rgba(35, 39, 46, .45); stroke-width: 1; }
+  .dim-head { fill: #23272e; opacity: .85; }
+  .dim-text {
+    fill: #23272e; font: 500 13px/1 ui-sans-serif, system-ui, sans-serif;
+    text-anchor: middle; paint-order: stroke;
+    stroke: rgba(255, 255, 255, .75); stroke-width: 3px; stroke-linejoin: round;
+  }
+  #stage3d { position: absolute; inset: 0; }
+</style>
+</head>
+<body class="pinggan-tool">
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">&#127869;</span>
+      <input id="projectName" class="name-input" value="Stand pinggan tanpa nama" spellcheck="false" aria-label="Nama projek">
+      <span id="status" class="status" title="Disimpan automatik dalam pelayar ini sahaja. Tekan Simpan untuk menyimpan ke akaun.">Disimpan di pelayar</span>
+    </div>
+
+    <div class="midbar">
+      <!-- Butang dibina oleh easelMain.js. -->
+      <div class="viewtoggle" id="poseToggle" role="tablist" aria-label="Paparan"></div>
+    </div>
+
+    <div class="actions">
+      <button class="icon-btn" id="helpBtn" title="Cara buat">?</button>
+      <button class="soft" id="saveBtn">Simpan</button>
+      <button class="ghost quiet" id="filesBtn" title="Reka bentuk saya" aria-label="Reka bentuk saya"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="files-label">Reka bentuk saya</span></button>
+      <!-- id="exportBtn": /shared/export-gate.js minta daftar masuk sebelum muat turun. -->
+      <button class="primary" id="exportBtn">Export</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage" id="stage" data-backdrop="light">
+      <div id="stage3d" class="stage-pane"></div>
+      <button class="frame-btn" id="frameBtn" title="Tengok semula keseluruhan stand">&#8982;</button>
+      <div class="stage-hint" id="stageHint"></div>
+    </section>
+
+    <aside class="inspector" id="inspector"></aside>
+  </main>
+</div>
+
+<dialog id="exportDlg" class="dlg"></dialog>
+<dialog id="helpDlg" class="dlg"></dialog>
+<dialog id="saveDlg" class="dlg"></dialog>
+<dialog id="filesDlg" class="dlg"></dialog>
+
+<script type="module" src="/tray/src/easelMain.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "64b33f01984840f982c28feb1569fb91"}'></script><!-- End Cloudflare Web Analytics -->
+<!-- Daftar masuk sebelum muat turun. Dihidangkan dari laman, jadi tiada bila
+     alat dijalankan sendiri semasa pembangunan - dan tiada bermakna export
+     berfungsi, iaitu cara yang betul untuk corong gagal. -->
+<script type="module" src="/shared/export-gate.js"></script>
+</body>
+</html>

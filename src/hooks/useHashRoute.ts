@@ -6,6 +6,7 @@ export type Route =
   | 'boxmaker'
   | 'tray'
   | 'box3d'
+  | 'pinggan'
   | 'clicker'
   | 'puzzle'
   | 'text'
@@ -53,6 +54,8 @@ const parseRoute = (hash: string): Route => {
       return 'tray'
     case 'box3d':
       return 'box3d'
+    case 'pinggan':
+      return 'pinggan'
     case 'clicker':
       return 'clicker'
     case 'puzzle':

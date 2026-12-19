@@ -90,3 +90,10 @@ kemas kini seterusnya, atau ia hilang.
 supaya reka bentuk dari tab baharu itu boleh dibuka dari "Reka bentuk saya" di sini.
 **Dibuat terus dalam salinan ini**: salin baris itu balik ke projek sumber sebelum
 kemas kini seterusnya, atau ia hilang.
+
+## Senarai alat galeri: Stand Pinggan & Frame (19 Disember 2026)
+
+`src/designs.js` - senarai `TOOLS` ditambah `pinggan` (Stand Pinggan & Frame, `/pinggan/`)
+supaya reka bentuk dari tab baharu itu boleh dibuka dari "Reka bentuk saya" di sini.
+**Dibuat terus dalam salinan ini**: salin baris itu balik ke projek sumber sebelum
+kemas kini seterusnya, atau ia hilang.

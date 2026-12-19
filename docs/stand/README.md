@@ -78,3 +78,19 @@ kemas kini seterusnya, atau ia hilang.
 supaya reka bentuk dari tab baharu itu boleh dibuka dari "Reka bentuk saya" di sini.
 **Dibuat terus dalam salinan ini**: salin baris itu balik ke projek sumber sebelum
 kemas kini seterusnya, atau ia hilang.
+
+## Senarai alat galeri: Stand Pinggan & Frame (19 Disember 2026)
+
+`src/designs.js` - senarai `TOOLS` ditambah `pinggan` (Stand Pinggan & Frame, `/pinggan/`)
+supaya reka bentuk dari tab baharu itu boleh dibuka dari "Reka bentuk saya" di sini.
+**Dibuat terus dalam salinan ini**: salin baris itu balik ke projek sumber sebelum
+kemas kini seterusnya, atau ia hilang.
+
+## Diguna oleh Stand Pinggan & Frame (19 Disember 2026)
+
+Tab `/pinggan/` (kodnya dalam `docs/tray/src/easel*.js`) mengimport terus dari salinan ini:
+`src/view3d.js` (View3D), `src/export.js` (`toSvg`, `toPdf`, `nest`), `src/geom/path.js`
+(`offsetPolygon`, `toCCW`, `area`) dan `vendor/three.module.js`. Kalau alat ini disalin
+semula dari projek sumber, pastikan eksport itu kekal, kemudian jalankan
+`node scripts/test-pinggan.mjs`.
+

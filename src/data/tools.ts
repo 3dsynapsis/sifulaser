@@ -47,6 +47,7 @@ import {
   Trophy,
   UserRound,
   type LucideIcon,
+  UtensilsCrossed,
 } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import type { Route } from '../hooks/useHashRoute'
@@ -337,6 +338,22 @@ export const TOOLS: ToolEntry[] = [
     art: '/images/tools/stand.webp',
     keywords: ['papan nama', 'meja', 'signage', 'plate', 'nameplate', 'tapak'],
     Icon: RectangleHorizontal,
+  },
+  {
+    // Bos, 19 Dis 2026: "Buat tab Stand tu.. Pastikan ada pilihan material macam tab di
+    // box". Stand meja dua keping bersilang untuk pinggan, frame dan plak - sebelah Stand
+    // Nama kerana kedua-duanya stand. Kod dalam docs/tray (halaman) dan docs/stand (3D).
+    // FOTO 3D, 19 Disember 2026: `node scripts/tile-shots.mjs docs/images/tools pinggan`.
+    title: 'Stand Pinggan & Frame',
+    shortDescription: 'Stand meja untuk pinggan, frame dan plak.',
+    description:
+      'Stand meja untuk pinggan hiasan, frame gambar atau plak - taip saiz barang, pilih jenis stand dan material, lihat 3D, dan dapat fail potong dua keping bersilang tanpa gam.',
+    href: '#/pinggan',
+    group: 'idea',
+    variant: 'art',
+    art: '/images/tools/pinggan.webp',
+    keywords: ['stand', 'pinggan', 'plate', 'easel', 'frame', 'bingkai', 'plak', 'display', 'pameran', 'holder'],
+    Icon: UtensilsCrossed,
   },
   {
     // Sebelah Stand Nama dengan sengaja: kedua-duanya papan yang berdiri di

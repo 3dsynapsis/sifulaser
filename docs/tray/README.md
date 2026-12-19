@@ -211,3 +211,41 @@ Bambu Lab A1.
 > **Dibuat terus dalam salinan ini**: `src/geom/box3d.js`, `src/box3dMain.js`,
 > `src/box3dView.js`, dan `useTool` dalam `src/designs.js`. Salin balik ke projek sumber
 > sebelum "Cara kemas kini" dijalankan lagi, atau tab ini rosak senyap.
+
+## Senarai alat galeri: Stand Pinggan & Frame (19 Disember 2026)
+
+`src/designs.js` - senarai `TOOLS` ditambah `pinggan` (Stand Pinggan & Frame, `/pinggan/`)
+supaya reka bentuk dari tab baharu itu boleh dibuka dari "Reka bentuk saya" di sini.
+**Dibuat terus dalam salinan ini**: salin baris itu balik ke projek sumber sebelum
+kemas kini seterusnya, atau ia hilang.
+
+## Stand Pinggan & Frame (19 Disember 2026)
+
+Tab baharu `sifulaser.com/pinggan/` (halaman React `#/pinggan`). Bos: "Buat tab Stand tu..
+Pastikan ada pilihan material macam tab di box". Stand meja untuk pinggan hiasan, frame
+gambar atau plak, dipotong laser, **dua keping bersilang tanpa gam**.
+
+- `src/geom/easel.js`: profil sisi (tegak: cangkuk di depan, lantai cangkuk, penyokong dan
+  kaki belakang) dan sandaran (condong 65-80 darjah dari meja: tulang dan dua lengan ke
+  kaki). Bersilang sepanjang garis tengah sandaran: slot profil condong dari atas, slot
+  sandaran dari bawah, bertemu di `sMid` (separuh-separuh). Lebar slot = tebal bahan +
+  kelonggaran. Kerf: keseluruhan outline di-offset keluar kerf/2 (cara Stand Nama), jadi
+  setiap keping dan slot terpotong pada saiz nominal.
+- Dua jenis: **Klasik lengkung** (lengan melengkung, cangkuk "J", kaki bulat - pinggan)
+  dan **Minimal bersudut** (garis lurus - frame dan plak). Easel mini 3 kaki menyusul.
+- Saiz ikut barang: lebar kaki ~0.6 x lebar barang (sekurang-kurangnya 0.3 x tinggi),
+  sandaran ~0.6 x tinggi, kaki belakang ikut tinggi dan sudut supaya pusat jisim barang
+  jauh di depan kaki. Cangkuk = tebal barang / kos(sudut) + 1.5 mm.
+- Material sama seperti Box Maker (tebal dan kerf ikut material, atau Custom).
+- `src/easelView.js`: View3D Stand Nama (panel diekstrud dari outline yang sama dengan fail
+  potong, ira kayu, tepi terbakar) + pinggan / frame contoh. Paparan: dengan barang, stand
+  sahaja, keping rata.
+- `src/easelMain.js`: halaman, export SVG / PDF melalui `/stand/src/export.js`, galeri
+  `useTool('pinggan', ...)`. `docs/pinggan/index.html` memuatkan `/tray/styles.css`.
+- Ujian: `node scripts/test-pinggan.mjs` (outline sah, slot sepadan, tiada bahan bertindih
+  dalam 3D, kerf, cangkuk, kestabilan, fail).
+
+> **Dibuat terus dalam salinan ini**: `src/geom/easel.js`, `src/easelMain.js`,
+> `src/easelView.js`. Salin balik ke projek sumber sebelum "Cara kemas kini" dijalankan
+> lagi, atau tab ini rosak senyap.
+
