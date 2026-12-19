@@ -43,6 +43,7 @@ export const materialOf = (id) => MATERIALS.find((m) => m.id === id) || MATERIAL
 export const KINDS = [
   { id: 'klasik', name: 'Klasik lengkung', note: 'Lengan melengkung dan cangkuk bulat. Paling sesuai untuk pinggan.' },
   { id: 'minimal', name: 'Minimal bersudut', note: 'Garis lurus, jimat bahan. Sesuai untuk frame gambar dan plak.' },
+  { id: 'easel', name: 'Easel mini', note: 'Macam easel pelukis: kaki A, kaki belakang dan 2 cangkuk. Untuk kanvas, papan tanda, menu dan frame.' },
 ];
 
 export const ITEMS = [
@@ -218,6 +219,7 @@ function clean(pts, eps = 1e-6) {
  */
 export function planStand(raw = {}) {
   const p = cleanParams(raw);
+  if (p.kind === 'easel') return planEasel(p);
   const it = itemOf(p);
   const H = it.h;
   const W = it.w;
@@ -356,6 +358,162 @@ export function planStand(raw = {}) {
     yFront, yLi, yF, yR,
     profile,
     back,
+    pieces: [
+      { id: 'profile', name: 'Profil (sisi)', outline: profile, holes: [], frame: sideFrame(0, t) },
+      { id: 'back', name: 'Sandaran', outline: back, holes: [], frame: tiltFrame(t, s, c, z0) },
+    ],
+    // Barang: tepi bawahnya di lantai cangkuk, pada muka depan sandaran.
+    itemSv: (zc - z0 - (t / 2) * s) / c,
+    itemDip: 0,
+    comY: yFront + (it.h / 2) * s - (it.t / 2) * c,
+    rearY: yR,
+  };
+}
+
+/** Kerangka keping tegak (satah y-z) di x: koordinat 2D = (y, z). */
+const sideFrame = (x, t) => ({ origin: [x + t / 2, 0, 0], U: [0, 1, 0], V: [0, 0, 1], N: [1, 0, 0] });
+
+/** Kerangka keping condong: (u, v) = (x, sepanjang condong); muka depan pada satah kerangka. */
+const tiltFrame = (t, s, c, z0) => ({ origin: [0, -(t / 2) * c, z0 + (t / 2) * s], U: [1, 0, 0], V: [0, s, c], N: [0, -c, s] });
+
+// ---- easel mini -------------------------------------------------------------------------
+//
+// Bos, 19 Dis 2026 ("Buat semua jenis stand yg kau cadang tadi"): jenis ketiga, macam easel
+// pelukis. Empat keping, tanpa gam:
+//
+//   kaki depan   bentuk A, condong ikut sudut: dua kaki ke meja, palang lebar di bawah,
+//                tingkap di tengah, dan slot dari puncak untuk kaki belakang.
+//   2 cangkuk    keping tegak (satah y-z) di x = +-xh. Tab cangkuk dicucuk ke lubang di
+//                palang dari depan, kemudian diturunkan: "barb" di belakang palang jatuh
+//                di bawah tepi lubang dan mengunci (cara rak sangkut). Barang duduk atas
+//                lantai kedua-dua cangkuk, bersandar pada kaki depan.
+//   kaki belakang tegak di x = 0, bersilang separuh-separuh dengan puncak kaki depan.
+//                Sambungannya di ATAS barang, jadi bibir depannya tak terlanggar barang.
+//
+// Barang duduk pada ~1/3 tinggi easel; tinggi easel = tempat duduk + barang + sambungan.
+
+function planEasel(p) {
+  const it = itemOf(p);
+  const H = it.h;
+  const W = it.w;
+  const th = ((90 - p.angle) * Math.PI) / 180;
+  const s = Math.sin(th);
+  const c = Math.cos(th);
+  const t = p.thickness;
+  const tw = t + p.fit;
+  const z0 = (t / 2) * s;
+  // Titik (y, z) pada kaki depan: b sepanjang condong dari bawah, a ke depan dari garis tengah.
+  const legPt = (b, a) => [b * s - a * c, z0 + b * c + a * s];
+
+  const Lj = clamp(0.06 * H, 18, 30);              // sambungan kaki belakang
+  const X = H + Lj + 6;
+  const vFloor = clamp(0.5 * X, 40, 160);          // barang duduk di sini (~1/3 tinggi)
+  const He = vFloor + X;                           // panjang kaki depan sepanjang condong
+  const Lt = clamp(0.06 * H, 10, 20);              // tab cangkuk di dalam lubang
+  const barb = 5;                                  // barb turun di belakang palang
+  const bT = vFloor - Lt;                          // tepi bawah lubang (tab duduk di sini)
+  const holeTop = vFloor + barb + 0.5;             // lubang lebih panjang: masuk, kemudian turunkan
+  const vb0 = bT - barb - 6;                       // palang
+  const vb1 = holeTop + 6;
+  const wle = clamp(0.045 * He, 10, 20);           // lebar kaki
+  const ah = Math.max(tw / 2 + 8, 0.9 * wle);      // separuh lebar puncak
+  let Wf = Math.max(0.7 * W, 0.4 * He, 80);        // jarak kaki depan
+
+  // Tepi kaki kiri: luar dari kaki (-Wf/2, 0) ke puncak (-ah, He); dalam = luar dianjak wle.
+  let uOut;
+  let uIn;
+  let xh;
+  for (let k = 0; k < 200; k++) {
+    const dx = -ah + Wf / 2;
+    const l = Math.hypot(dx, He);
+    const dir = [dx / l, He / l];
+    const nIn = [dir[1], -dir[0]];
+    const P0 = [-Wf / 2 + nIn[0] * wle, nIn[1] * wle];
+    uOut = (v) => -Wf / 2 + (v / dir[1]) * dir[0];
+    uIn = (v) => P0[0] + ((v - P0[1]) / dir[1]) * dir[0];
+    // Cangkuk dekat sudut bawah barang, tapi lubangnya sekurang-kurangnya 6 mm dari tepi luar.
+    xh = Math.min(0.32 * W, -uOut(holeTop) - tw / 2 - 6);
+    if (xh >= tw / 2 + 12 && uIn(0) <= -15) break;
+    Wf += 4;
+  }
+  const hookLimit = -uIn(vb1);                     // (untuk ujian) kaki dalam di atas palang
+
+  // Tingkap di tengah: antara kaki di atas palang, di bawah kepala puncak.
+  const headBottom = He - Lj - 6;
+  const vCrotch = (() => {
+    // uIn(v) = 0
+    let lo = 0;
+    let hi = He;
+    for (let i = 0; i < 60; i++) {
+      const m = (lo + hi) / 2;
+      if (uIn(m) < 0) lo = m; else hi = m;
+    }
+    return (lo + hi) / 2;
+  })();
+  const holes = [];
+  const wTop = Math.min(vCrotch, headBottom);
+  if (wTop - vb1 >= 12) {
+    holes.push(vCrotch <= headBottom
+      ? [[uIn(vb1), vb1], [-uIn(vb1), vb1], [0, vCrotch]]
+      : [[uIn(vb1), vb1], [-uIn(vb1), vb1], [-uIn(wTop), wTop], [uIn(wTop), wTop]]);
+  }
+  for (const sx of [-1, 1]) {
+    const x0 = sx * xh - tw / 2;
+    holes.push([[x0, bT], [x0 + tw, bT], [x0 + tw, holeTop], [x0, holeTop]]);
+  }
+
+  const Jm = He - Lj / 2;
+  const front = toCCW(clean([
+    [-Wf / 2, 0], [uIn(0), 0], [uIn(vb0), vb0], [-uIn(vb0), vb0], [-uIn(0), 0], [Wf / 2, 0],
+    [ah, He], [tw / 2, He], [tw / 2, Jm], [-tw / 2, Jm], [-tw / 2, He], [-ah, He],
+  ]));
+
+  // Cangkuk (y, z).
+  const P6 = legPt(vFloor, t / 2);                 // lantai bertemu muka depan kaki
+  const zf = P6[1];
+  const Wcup = it.t / c + 1.5;
+  const Lh = clamp(0.06 * H, 6, 20);
+  const wl = clamp(0.03 * H, 5, 10);
+  const yLi = P6[0] - Wcup;
+  const P1 = legPt(bT, t / 2);
+  const db = 5;
+  const hook = toCCW(clean([
+    P1, [yLi - wl, Math.min(P1[1], zf - 6)], [yLi - wl, zf + Lh], [yLi, zf + Lh], [yLi, zf], P6,
+    legPt(vFloor, -t / 2), legPt(vFloor, -t / 2 - db), legPt(bT - barb, -t / 2 - db),
+    legPt(bT - barb, -t / 2), legPt(bT, -t / 2),
+  ]));
+
+  // Kestabilan: barang (tepi bawah di lantai, dikurangkan bila bulat atas dua cangkuk).
+  const dip = it.round ? it.w / 2 - Math.sqrt((it.w / 2) ** 2 - xh ** 2) : 0;
+  const comY = legPt(vFloor - dip + H / 2, t / 2 + it.t / 2)[0];
+  const yBackFoot = legPt(0, -t / 2)[0];
+  const yRear = Math.max(comY + 0.15 * He, yBackFoot + 0.3 * He);
+
+  // Kaki belakang (y, z): kepala bersilang dengan puncak, badan turun ke kaki di meja.
+  const J0 = He - Lj;
+  const ff = Math.max(5, 1.5 * t);
+  const wrl = wle;
+  const footW = 1.4 * wrl;
+  const rear = toCCW(clean([
+    legPt(He + 4, tw / 2 + ff), legPt(J0, tw / 2 + ff), legPt(J0, tw / 2), legPt(Jm, tw / 2),
+    legPt(Jm, -tw / 2), legPt(J0, -tw / 2), [yRear - footW, 0], [yRear, 0], legPt(He + 4, -tw / 2 - wrl),
+  ]));
+
+  return {
+    p, item: it, theta: th, s, c, z0, tw,
+    He, Wf, wle, ah, Lj, Jm, J0, vFloor, Lt, barb, bT, holeTop, vb0, vb1, xh, hookLimit, vCrotch,
+    Wcup, Lh, wl, yLi, zf, yRear, ff,
+    front, hook, rear, holes,
+    pieces: [
+      { id: 'front', name: 'Kaki depan', outline: front, holes: holes.map((h) => toCCW(h)), frame: tiltFrame(t, s, c, z0) },
+      { id: 'hookL', name: 'Cangkuk', outline: hook, holes: [], frame: sideFrame(-xh, t) },
+      { id: 'hookR', name: 'Cangkuk', outline: hook, holes: [], frame: sideFrame(xh, t) },
+      { id: 'rear', name: 'Kaki belakang', outline: rear, holes: [], frame: sideFrame(0, t) },
+    ],
+    itemSv: vFloor - dip,
+    itemDip: dip,
+    comY,
+    rearY: yRear,
   };
 }
 
@@ -374,21 +532,16 @@ const toWorld = (f, [a, b], depth = 0) => [
  */
 export function buildStand(raw = {}) {
   const plan = planStand(raw);
-  const { p, s, c, z0 } = plan;
+  const { p, s: sn, c, z0 } = plan;
   const t = p.thickness;
 
-  // Kerangka dalam koordinat berpusat (x = 0 garis tengah, y = 0 garis sandaran).
-  const frames = {
-    profile: { origin: [t / 2, 0, 0], U: [0, 1, 0], V: [0, 0, 1], N: [1, 0, 0] },
-    back: { origin: [0, -(t / 2) * c, z0 + (t / 2) * s], U: [1, 0, 0], V: [0, s, c], N: [0, -c, s] },
-  };
   // Anjak supaya semuanya dalam x >= 0, y >= 0 (View3D memusatkan baseW x baseD).
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
-  for (const [key, ring] of [['profile', plan.profile], ['back', plan.back]]) {
-    for (const pt of ring) {
+  for (const piece of plan.pieces) {
+    for (const pt of piece.outline) {
       for (const d of [0, t]) {
-        const w = toWorld(frames[key], pt, d);
+        const w = toWorld(piece.frame, pt, d);
         for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], w[k]); hi[k] = Math.max(hi[k], w[k]); }
       }
     }
@@ -396,40 +549,41 @@ export function buildStand(raw = {}) {
   const shift = [-lo[0], -lo[1], 0];
   const moved = (f) => ({ ...f, origin: [f.origin[0] + shift[0], f.origin[1] + shift[1], f.origin[2]] });
 
-  const panels = [
-    { id: 'profile', name: 'Profil (sisi)', outline: plan.profile, holes: [], loose: [], frame: moved(frames.profile), thickness: t },
-    { id: 'back', name: 'Sandaran', outline: plan.back, holes: [], loose: [], frame: moved(frames.back), thickness: t },
-  ];
+  const panels = plan.pieces.map((pc) => ({
+    id: pc.id, name: pc.name, outline: pc.outline, holes: pc.holes, loose: [], frame: moved(pc.frame), thickness: t,
+  }));
 
-  // Barang: muka belakangnya pada muka depan sandaran, tepi bawah di lantai cangkuk.
-  const sv = (plan.zc - z0 - (t / 2) * s) / c;     // muka depan sandaran pada tinggi lantai
+  // Barang: muka belakangnya pada muka depan sandaran / kaki depan, tepi bawah di lantai cangkuk.
+  const sv = plan.itemSv;
   const itemFrame = {
-    origin: [shift[0], -(t / 2) * c + sv * s + shift[1], z0 + (t / 2) * s + sv * c],
-    U: [1, 0, 0], V: [0, s, c], N: [0, -c, s],
+    origin: [shift[0], -(t / 2) * c + sv * sn + shift[1], z0 + (t / 2) * sn + sv * c],
+    U: [1, 0, 0], V: [0, sn, c], N: [0, -c, sn],
   };
 
   // Kestabilan: pusat jisim barang mesti di depan kaki belakang, dengan jarak.
   const it = plan.item;
-  const comY = plan.yFront + (it.h / 2) * s - (it.t / 2) * c;
-  const rearMargin = plan.yR - comY;
+  const rearMargin = plan.rearY - plan.comY;
 
   const warnings = [];
   if (rearMargin < 0.08 * it.h) warnings.push('Kaki belakang pendek untuk barang setinggi ini: stand boleh tumbang ke belakang.');
-  // Pinggan seramik berat; frame lebih ringan.
-  if ((it.round ? it.h > 320 : it.h > 400) && t < 4) {
-    warnings.push(`Barang besar (${Math.round(it.h / 10)} cm) atas bahan ${t} mm: guna bahan 5 mm supaya stand tak melentur.`);
+  // Pinggan seramik berat; frame lebih ringan; easel tinggi melentur.
+  const tall = p.kind === 'easel' ? plan.He > 450 : (it.round ? it.h > 320 : it.h > 400);
+  if (tall && t < 4) {
+    warnings.push(p.kind === 'easel'
+      ? `Easel setinggi ${Math.round(plan.He / 10)} cm atas bahan ${t} mm: guna bahan 5 mm supaya kaki tak melentur.`
+      : `Barang besar (${Math.round(it.h / 10)} cm) atas bahan ${t} mm: guna bahan 5 mm supaya stand tak melentur.`);
   }
   if (p.material === 'card2') warnings.push('Kadbod hanya untuk cuba saiz. Untuk pinggan sebenar guna kayu atau akrilik.');
   if (!it.round && it.w > 2.2 * it.h) warnings.push('Frame sangat lebar: pertimbangkan dua stand, satu di setiap hujung.');
 
-  // Panel potong: keseluruhan outline di-offset keluar kerf/2, jadi setiap keping, slot
-  // termasuk, terpotong pada saiz nominal (cara Stand Nama).
+  // Panel potong: keseluruhan outline di-offset keluar kerf/2 dan lubang ke dalam, jadi
+  // setiap keping, slot dan lubang terpotong pada saiz nominal (cara Stand Nama).
   const k = p.kerf / 2;
   const cutPanels = panels.map((pan) => ({
     id: pan.id,
     name: pan.name,
     outline: k > 0 ? offsetPolygon(pan.outline, k) : pan.outline,
-    holes: [],
+    holes: pan.holes.map((h) => (k > 0 ? offsetPolygon(h, -k) : h)),
     loose: [],
     engrave: [],
     engraveFill: [],
@@ -447,7 +601,7 @@ export function buildStand(raw = {}) {
       baseD: hi[1] - lo[1],
       standHeight: hi[2],
       rearMargin,
-      pieces: 2,
+      pieces: panels.length,
     },
     warnings,
   };

@@ -347,12 +347,12 @@ export const TOOLS: ToolEntry[] = [
     title: 'Stand Pinggan & Frame',
     shortDescription: 'Stand meja untuk pinggan, frame dan plak.',
     description:
-      'Stand meja untuk pinggan hiasan, frame gambar atau plak - taip saiz barang, pilih jenis stand dan material, lihat 3D, dan dapat fail potong dua keping bersilang tanpa gam.',
+      'Stand meja untuk pinggan hiasan, frame gambar, plak atau kanvas - taip saiz barang, pilih jenis stand (klasik, minimal atau easel mini) dan material, lihat 3D, dan dapat fail potong tanpa gam.',
     href: '#/pinggan',
     group: 'idea',
     variant: 'art',
     art: '/images/tools/pinggan.webp',
-    keywords: ['stand', 'pinggan', 'plate', 'easel', 'frame', 'bingkai', 'plak', 'display', 'pameran', 'holder'],
+    keywords: ['stand', 'pinggan', 'plate', 'easel', 'easel mini', 'kanvas', 'papan tanda', 'menu', 'frame', 'bingkai', 'plak', 'display', 'pameran', 'holder'],
     Icon: UtensilsCrossed,
   },
   {

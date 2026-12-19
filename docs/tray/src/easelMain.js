@@ -186,7 +186,9 @@ function renderPanel() {
         style: `width:100%;${p.kind === k.id ? 'border-color:var(--accent);background:var(--accent-soft);' : ''}`,
         onclick: () => { if (p.kind !== k.id) set({ kind: k.id }); },
       }, h('b', { text: k.name }), h('span', { class: 'hint', style: 'margin:0', text: k.note })))),
-      h('p', { class: 'hint', text: 'Dua keping bersilang tanpa gam: profil sisi dengan cangkuk, dan sandaran yang condong.' })),
+      h('p', { class: 'hint', text: p.kind === 'easel'
+        ? 'Empat keping tanpa gam: kaki depan bentuk A, dua cangkuk yang disangkut pada palang, dan kaki belakang.'
+        : 'Dua keping bersilang tanpa gam: profil sisi dengan cangkuk, dan sandaran yang condong.' })),
 
     group('Material',
       h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:6px' }, MATERIALS.map((x) => h('button', {
@@ -219,7 +221,7 @@ function renderPanel() {
     group('Ringkasan',
       stat('Saiz stand', `${r1(built.derived.baseW)} x ${r1(built.derived.baseD)} x ${r1(built.derived.standHeight)} mm`),
       stat('Barang', pinggan ? `pinggan ${cm(it.w)}` : `frame ${cm(it.w)} x ${cm(it.h)}`),
-      stat('Keping setiap set', '2 (profil + sandaran)'),
+      stat('Keping setiap set', p.kind === 'easel' ? '4 (kaki depan, 2 cangkuk, kaki belakang)' : '2 (profil + sandaran)'),
       numField('Bilangan set', p.qty, { min: 1, max: LIMITS.qtyMax, step: 1, unit: 'set', onSet: (v) => set({ qty: Math.round(v) }) }),
       built.warnings.map((w) => h('p', { class: 'warn', text: w }))),
   );
@@ -279,7 +281,7 @@ function openExport() {
     }, label));
   dlg.replaceChildren(h('div', { class: 'dlg-body' },
     h('h2', { text: 'Download fail potong' }),
-    h('p', { class: 'muted', text: `${panels.length} keping (${p.qty} set x 2) atas ${m.name} ${p.thickness} mm. `
+    h('p', { class: 'muted', text: `${panels.length} keping (${p.qty} set x ${built.panels.length}) atas ${m.name} ${p.thickness} mm. `
       + 'Garisan merah = potong. Kerf sudah dikira, jadi potong terus tanpa offset.' }),
     fileRow('PDF', 'Untuk LightBurn, RDWorks atau cetak.', 'PDF', () => saveBlob(`${stem}.pdf`, toPdf(panels, { title }), 'application/pdf')),
     h('p', { class: 'muted', text: `Sudut ${p.angle}°, slot ${r1(p.thickness + p.fit)} mm. Uji satu set dahulu: kalau slot ketat atau longgar, `
@@ -369,15 +371,22 @@ for (const [btn, dlg, fill] of [['#saveBtn', '#saveDlg', fillSaveDialog], ['#fil
 // ---- bantuan -----------------------------------------------------------------------------
 
 $('#helpBtn').addEventListener('click', () => {
+  const easel = state.params.kind === 'easel';
   const steps = [
     ['Pilih barang dan saiz', 'Pinggan (diameter) atau frame (lebar x tinggi), atau tekan Kecil / Sederhana / Besar. Ukur juga tebal tepi bawah barang.'],
-    ['Pilih jenis dan material', 'Klasik lengkung untuk pinggan, Minimal bersudut untuk frame dan plak. Material sama seperti Box Maker; tebal dan kerf ikut material.'],
+    ['Pilih jenis dan material', 'Klasik lengkung untuk pinggan, Minimal bersudut untuk frame dan plak, Easel mini untuk kanvas, papan tanda dan menu. Material sama seperti Box Maker; tebal dan kerf ikut material.'],
     ['Download dan potong', 'Butang Export: SVG atau PDF, semua keping dalam satu fail. Garisan merah = potong. Kerf sudah dikira.'],
-    ['Pasang', 'Masukkan sandaran ke dalam slot profil dari atas, ikut condong slot, sampai rapat. Kaki sandaran dan profil sama-sama di atas meja.'],
-    ['Letak barang', 'Tepi bawah pinggan atau frame dalam cangkuk di depan, bersandar pada sandaran.'],
+    ...(easel ? [
+      ['Pasang cangkuk', 'Cucuk tab setiap cangkuk ke lubang di palang dari depan, dengan cangkuk diangkat sedikit. Bila hujung belakangnya lepas, turunkan: cangkuk terkunci di bawah tepi lubang.'],
+      ['Pasang kaki belakang', 'Dari belakang, masukkan slot kaki belakang ke slot di puncak kaki depan, sampai rapat. Dirikan easel.'],
+      ['Letak barang', 'Tepi bawah pinggan, kanvas atau frame atas kedua-dua cangkuk, bersandar pada kaki depan.'],
+    ] : [
+      ['Pasang', 'Masukkan sandaran ke dalam slot profil dari atas, ikut condong slot, sampai rapat. Kaki sandaran dan profil sama-sama di atas meja.'],
+      ['Letak barang', 'Tepi bawah pinggan atau frame dalam cangkuk di depan, bersandar pada sandaran.'],
+    ]),
   ];
   els.helpDlg.replaceChildren(h('div', { class: 'dlg-body' },
-    h('h2', { text: 'Cara buat stand pinggan' }),
+    h('h2', { text: easel ? 'Cara buat easel mini' : 'Cara buat stand pinggan' }),
     h('ol', { class: 'steps' }, steps.map(([main, note]) => h('li', {}, main, h('span', { text: ` ${note}` })))),
     h('div', { class: 'dlg-actions' }, h('button', { type: 'button', class: 'primary', onclick: () => els.helpDlg.close() }, 'Faham'))));
   els.helpDlg.showModal();

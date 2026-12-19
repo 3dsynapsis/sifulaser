@@ -147,6 +147,103 @@ for (const item of ['pinggan', 'frame']) {
   }
 }
 
+console.log('easel mini');
+const minDist = (pt, ring) => {
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b2 = ring[(i + 1) % ring.length];
+    const dx = b2[0] - a[0];
+    const dy = b2[1] - a[1];
+    const u = Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(pt[0] - a[0] - u * dx, pt[1] - a[1] - u * dy));
+  }
+  return best;
+};
+for (const raw of [
+  {}, { item: 'frame' }, { diameter: 60 }, { diameter: 600 }, { angle: 65 }, { angle: 80 },
+  { item: 'frame', frameW: 600, frameH: 60 }, { item: 'frame', frameW: 60, frameH: 600 },
+  { material: 'mdf5' }, { material: 'custom', thickness: 10, kerf: 0.4 }, { itemT: 60 },
+]) {
+  const b = E.buildStand({ kind: 'easel', ...raw });
+  const P = b.plan;
+  const { s, c, z0, tw } = P;
+  const t = b.params.thickness;
+  const label = `easel ${JSON.stringify(raw).replace(/"/g, '')}`;
+  const off = (pt) => (pt[0] * c) - (pt[1] - z0) * s;     // ke belakang + dari garis tengah kaki depan
+  const sv = (pt) => (pt[0] * s) + (pt[1] - z0) * c;
+
+  check(`${label}: 4 keping, outline sah`, b.panels.length === 4
+    && [P.front, P.hook, P.rear].every((r) => selfHits(r) === 0 && E.area(r) > 0));
+  const holes = b.panels[0].holes;
+  const holesOk = holes.every((h) => selfHits(h) === 0 && E.area(h) > 0
+    && h.every((pt) => inside(pt[0], pt[1], P.front) && minDist(pt, P.front) >= 3));
+  const apart = holes.every((h, i) => holes.every((g, j) => i === j || h.every((pt) => !inside(pt[0], pt[1], g))));
+  check(`${label}: ${holes.length} lubang di dalam kaki depan, >= 3 mm dari tepi, tak bertindih`, holesOk && apart);
+
+  // Lubang cangkuk: lebar tw, panjang = tab + barb + 0.5; bahagian belakang cangkuk muat lubang.
+  const hole = holes[holes.length - 1];
+  const hb = bbox(hole);
+  const behind = P.hook.filter((pt) => off(pt) > t / 2 - 1e-9);   // di belakang kaki depan
+  const span = Math.max(...behind.map(sv)) - Math.min(...behind.map(sv));
+  check(`${label}: lubang cangkuk ${tw.toFixed(2)} x ${(hb.y1 - hb.y0).toFixed(1)} mm, cangkuk boleh masuk dan turun`,
+    near(hb.x1 - hb.x0, tw, 1e-9) && near(hb.y1 - hb.y0, P.Lt + P.barb + 0.5, 1e-9) && span <= hb.y1 - hb.y0 + 1e-9
+    && near(hb.x0 + tw / 2, P.xh, 1e-9));
+  check(`${label}: barb di bawah lubang (mengunci)`, Math.min(...behind.map(sv)) < P.bT - 1);
+
+  // Sambungan kaki belakang: kaki depan dibelah dari atas, kaki belakang dari bawah, bertemu di Jm.
+  const fSlot = P.front.filter((pt) => near(Math.abs(pt[0]), tw / 2, 1e-9));
+  const rSlot = P.rear.filter((pt) => near(Math.abs(off(pt)), tw / 2, 1e-6));
+  check(`${label}: sambungan kaki belakang separuh-separuh di ${P.Jm.toFixed(1)} mm`,
+    fSlot.length === 4 && fSlot.filter((pt) => near(pt[1], P.Jm, 1e-9)).length === 2
+    && rSlot.length === 4 && rSlot.filter((pt) => near(sv(pt), P.Jm, 1e-6)).length === 2
+    && rSlot.filter((pt) => near(sv(pt), P.J0, 1e-6)).length === 2);
+
+  // 3D: bahan kaki belakang dan cangkuk di dalam papan kaki depan hanya di slot / lubang.
+  let clash = 0;
+  const hw = Math.min(t, tw) / 2;
+  for (const [ring, lo, hi] of [[P.rear, P.Jm, Infinity], [P.hook, P.bT, P.holeTop]]) {
+    const bb = bbox(ring);
+    for (let y = bb.x0; y <= bb.x1; y += 0.4) {
+      for (let z = bb.y0 + 0.01; z <= bb.y1; z += 0.4) {
+        if (!inside(y, z, ring)) continue;
+        const pt = [y, z];
+        if (Math.abs(off(pt)) < hw - 1e-3 && (sv(pt) < lo - 1e-3 || sv(pt) > hi + 1e-3)) clash++;
+      }
+    }
+  }
+  check(`${label}: keping tak bertindih dalam 3D`, clash === 0, `${clash} titik`);
+  check(`${label}: cangkuk dan kaki belakang tak bertembung`, P.xh - t / 2 > t / 2 + 1);
+
+  // Barang di bawah sambungan; kaki di meja; cangkuk tak cecah meja.
+  check(`${label}: barang di bawah sambungan kaki belakang`, P.vFloor - P.itemDip + b.item.h <= P.J0 - 4 + 1e-9);
+  check(`${label}: kaki depan dan belakang di meja, cangkuk tergantung`, near(z0 - (t / 2) * s, 0)
+    && near(Math.min(...P.rear.map((pt) => pt[1])), 0) && Math.min(...P.hook.map((pt) => pt[1])) > 5);
+  check(`${label}: tak tumbang ke belakang (jarak ${b.derived.rearMargin.toFixed(0)} mm)`, b.derived.rearMargin >= 0.08 * b.item.h);
+
+  // Kerf: lubang dilukis lebih kecil kerf, outline lebih besar.
+  const k = b.params.kerf;
+  const ch = bbox(b.cutPanels[0].holes[b.cutPanels[0].holes.length - 1]);
+  check(`${label}: kerf ${k}: lubang dilukis ${(tw - k).toFixed(2)} mm`, near(ch.x1 - ch.x0, tw - k, 1e-6));
+}
+for (const item of ['pinggan', 'frame']) {
+  for (const pr of E.PRESETS[item]) {
+    const b = E.buildStand({ kind: 'easel', ...E.presetPatch(item, pr.id) });
+    // Besar: easel ~50 cm atas 3 mm diberi nasihat bahan 5 mm - itu sahaja yang dibenarkan.
+    const other = b.warnings.filter((w) => !/guna bahan 5 mm/.test(w));
+    check(`easel ${item} ${pr.name}: tiada amaran lain, cangkuk ${b.plan.Wcup.toFixed(1)} mm muat tebal ${b.item.t} mm`,
+      other.length === 0 && (pr.id === 'besar' || b.warnings.length === 0) && b.plan.Wcup >= b.item.t / b.plan.c + 1,
+      JSON.stringify(b.warnings));
+  }
+}
+const be = E.buildStand({ kind: 'easel', qty: 2 });
+const ep = E.cutPanelsFor(be);
+const esvg = X.toSvg(ep, { title: 'Easel' });
+const rings = ep.reduce((n, pn) => n + 1 + pn.holes.length, 0);
+check(`easel: 2 set = 8 keping, ${rings} garisan potong dalam SVG`, ep.length === 8
+  && (esvg.match(/ M /g) || []).length + (esvg.match(/d="M /g) || []).length === rings);
+check('easel: nama fail', E.stemOf(be.params) === 'stand-pinggan-20cm-easel');
+
 console.log('fail potong');
 const b3 = E.buildStand({ qty: 3 });
 const panels = E.cutPanelsFor(b3);

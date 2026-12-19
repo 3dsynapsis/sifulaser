@@ -231,8 +231,14 @@ gambar atau plak, dipotong laser, **dua keping bersilang tanpa gam**.
   sandaran dari bawah, bertemu di `sMid` (separuh-separuh). Lebar slot = tebal bahan +
   kelonggaran. Kerf: keseluruhan outline di-offset keluar kerf/2 (cara Stand Nama), jadi
   setiap keping dan slot terpotong pada saiz nominal.
-- Dua jenis: **Klasik lengkung** (lengan melengkung, cangkuk "J", kaki bulat - pinggan)
-  dan **Minimal bersudut** (garis lurus - frame dan plak). Easel mini 3 kaki menyusul.
+- Tiga jenis: **Klasik lengkung** (lengan melengkung, cangkuk "J", kaki bulat - pinggan),
+  **Minimal bersudut** (garis lurus - frame dan plak), dan **Easel mini** (bos, 19 Dis 2026:
+  "Buat semua jenis stand yg kau cadang tadi"; `planEasel`). Easel: 4 keping - kaki depan
+  bentuk A (palang, tingkap, slot dari puncak), 2 cangkuk sangkut (tab dicucuk ke lubang di
+  palang dari depan, diturunkan supaya barb di belakang mengunci di bawah tepi lubang), dan
+  kaki belakang bersilang separuh-separuh dengan puncak. Barang duduk pada ~1/3 tinggi dan
+  puncaknya di ATAS barang, jadi bibir sambungan kaki belakang tak terlanggar barang.
+  Lubang dalam panel (`holes`) di-offset ke dalam kerf/2.
 - Saiz ikut barang: lebar kaki ~0.6 x lebar barang (sekurang-kurangnya 0.3 x tinggi),
   sandaran ~0.6 x tinggi, kaki belakang ikut tinggi dan sudut supaya pusat jisim barang
   jauh di depan kaki. Cangkuk = tebal barang / kos(sudut) + 1.5 mm.
